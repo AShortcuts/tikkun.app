@@ -112,6 +112,16 @@
         } catch {
           document.documentElement.dataset.readerTheme = 'automatic'
         }
+        try {
+          // Left by an update that reloaded behind the opening doors; see app/updates/auto-update.ts.
+          const openingFillEmpty = window.sessionStorage.getItem('tikkun.opening-continues')
+          if (openingFillEmpty !== null && /^\d+(\.\d+)?$/.test(openingFillEmpty)) {
+            document.documentElement.dataset.openingContinues = 'true'
+            document.documentElement.style.setProperty('--opening-fill-empty', openingFillEmpty + '%')
+          }
+        } catch {
+          // Without session storage the Reader opens with its usual animation.
+        }
         const themeColor = document.getElementById('reader-theme-color')
         if (themeColor) {
           themeColor.content = getComputedStyle(document.documentElement)

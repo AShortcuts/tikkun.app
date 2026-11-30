@@ -77,6 +77,23 @@ deploy already carries the newest copy.
 Change `/content/v1/` only for an incompatible catalog format, and keep publishing
 the old directory while installed apps still read it.
 
+## Automatic Apply
+
+Added 2026-11-30. An update applies on its own only where the user cannot see a reload. Everywhere else the **Update available** pill offers it, as before.
+
+- **Website, while the Reader opens.** A release that is ready or still downloading while the opening doors are closed installs behind them. The update counts as one more loading step, so the aleph keeps filling under its usual rules and the caption reads **Updating…**. The page reloads behind the doors, the new page continues the same fill and caption, and the doors open on the new version about 1 second later than usual. The doors wait at most 1.5 seconds for a release that is still downloading; after that they open and the pill offers the release once it is ready. `src/app.html` restores the fill and caption before the first paint from a mark saved in session storage.
+- **iPhone app, at a cold launch.** A release staged earlier installs during launch, as before. The opening doors are not held for one.
+- **Back after 30 minutes or more.** The website checks for a newer service worker, which an open tab or Home Screen app otherwise does only when it loads a page. Both the website and the iPhone app show the pill again if a release is ready, even after **Later**. Nothing reloads.
+- **Every other moment**, including opening another reading: the pill and Settings.
+
+Nothing installs behind the doors while audio plays, recording or cue editing is active, or a download is queued or running; the Reader reports this through `setReaderIdleCheck`. If the install behind the doors fails, the doors open and the pill offers the release. The timings are in `app/updates/auto-update.ts`.
+
+Automatic reloads on return from a break and on opening another reading were tried and removed the same day: the reading visibly blanked or redrew.
+
+`prototypes/auto-update-demo/` shows the build from before this change and the current build side by side with fake releases; its README explains how to run it.
+
+Changing the early inline script in `src/app.html` requires updating its `sha256` value in `site/_headers`; `scripts/security-headers.test.ts` checks it.
+
 ## Manual Checking
 
 Native Reader Settings > More > App Updates shows "Version v2026.11-r3 · Latest" (or

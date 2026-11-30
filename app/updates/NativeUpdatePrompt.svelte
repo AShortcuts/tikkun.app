@@ -3,11 +3,14 @@
   import UpdatePrompt from '../../src/lib/components/UpdatePrompt.svelte'
   import { applyNativeUpdate, cancelNativeUpdate } from './native-updates.ts'
   import { nativeUpdatePromptDismissed, nativeUpdateState, updatesBusy } from './update-state.ts'
+  import { watchReturnAfterBreak } from './auto-update.ts'
 
   let { prepare }: { prepare: () => void | Promise<void> } = $props()
   const pending = $derived($nativeUpdateState.web.pending || $nativeUpdateState.content.pending)
   const busy = $derived(updatesBusy($nativeUpdateState))
   onDestroy(cancelNativeUpdate)
+  // Back after a break, a ready update is offered again even after Later.
+  onDestroy(watchReturnAfterBreak(window, () => nativeUpdatePromptDismissed.set(false)))
 </script>
 
 {#if pending && !$nativeUpdatePromptDismissed}

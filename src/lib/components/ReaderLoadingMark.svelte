@@ -75,6 +75,13 @@
     animation: none;
   }
 
+  /* After an update reloaded behind the opening doors, the aleph resumes its fill.
+     The script reads this start, then takes over once the mark is live. */
+  :global(html[data-opening-continues]) .reader-loading-fill:not(:global(.live)) {
+    animation: none;
+    clip-path: inset(0 0 var(--opening-fill-empty, 0%) 0) !important;
+  }
+
   @media (prefers-reduced-motion: reduce) {
     :global(html:not([data-reader-reduced-motion='off'])) .reader-loading-fill {
       animation: none;

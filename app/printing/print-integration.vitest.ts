@@ -176,6 +176,8 @@ test('reader keyboard opens the current passage, prints the prepared frame, and 
   selection.addRange(range)
   trigger.click()
   await vi.waitFor(() => expect(doc.querySelector('[data-settings-panel="more"]')).not.toBeNull())
+  // Safari clears the selection when a button is pressed. Print still uses it.
+  selection.removeAllRanges()
   required<HTMLButtonElement>(doc, '[aria-controls="reader-settings-more-panel"]').click()
   const printEntry = required<HTMLButtonElement>(doc, '.settings-print-button')
   printEntry.click()
@@ -222,6 +224,18 @@ test('reader keyboard opens the current passage, prints the prepared frame, and 
   await vi.waitFor(() => expect(doc.querySelector('.preview-region[aria-busy="false"]')).not.toBeNull(), { timeout: 15000 })
   expect(doc.querySelector('.sample-reading')?.textContent).toContain('נח')
   expect(button('Current aliyah').getAttribute('aria-pressed')).toBe('true')
+  required<HTMLButtonElement>(doc, '[aria-label="Close print dialog"]').click()
+  await vi.waitFor(() => expect(doc.querySelector('.print-workspace')).toBeNull())
+
+  // A press on the text forgets the remembered selection, so Print opens the current aliyah.
+  selection.addRange(range)
+  await new Promise(resolve => view.setTimeout(resolve, 0))
+  selection.removeAllRanges()
+  selectedWord.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+  view.dispatchEvent(new KeyboardEvent('keydown', { key: 'p', ctrlKey: true, bubbles: true, cancelable: true }))
+  await vi.waitFor(() => expect(doc.querySelector('.preview-region[aria-busy="false"]')).not.toBeNull(), { timeout: 15000 })
+  expect(button('Current aliyah').getAttribute('aria-pressed')).toBe('true')
+  expect(doc.querySelector('[aria-label="Starting pasuk"]')).toBeNull()
   required<HTMLButtonElement>(doc, '[aria-label="Close print dialog"]').click()
   await vi.waitFor(() => expect(doc.querySelector('.print-workspace')).toBeNull())
 })

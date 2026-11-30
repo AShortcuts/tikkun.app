@@ -26,6 +26,9 @@ Planned and shelved work, collected 2026-11-02. Items are grouped by area, not r
   - **Two Sided Reading** keeps the rail, and now shows the end labels in it.
   - **Gap beside the play button:** in Two Sided Reading the rail's play button now stands 0.4rem clear of the pasuk number beside it. They used to touch ([before](../prototypes/reading-tablet-width/qa/two-sided-number-against-play-button.png)).
 - **Bar Mitzvah family design:** English and Hebrew parsha names, numbered aliyah labels, a language toggle, finding the parsha by date, a Learn section and a `/bar-mitzvah` page. Mockups only (October 7).
+- **Loading screen:** decided 2026-11-30 to keep the diagonal doors. The faint line through the aleph while it loads is fixed: a whole aleph shows until the doors start to move. Other ideas stay at `/prototypes/loading-doors/` in development.
+  - **Ark doors for a tutorial or video showcase:** the ark doors option (the aleph rises above two doors that swing open) may suit a tutorial or promotional video.
+  - **Gilded welcome for VIPs:** the gilded aleph with a "Welcome" line could be kept for special visits. Probably a student whose bar or bat mitzvah parsha is this week; not decided.
 - **Navigation and settings redesign:** prototype D (My Space, Library, Settings, a floating pill and a full-screen reader) is the current direction for phones, at `/prototypes/navigation/` in development, with a desktop mockup under Device > Desktop. Keep all the prototypes until a design is finalized; some parts of the earlier ones may be merged later.
   - **Built on 2026-11-24, behind the preview switch:** the practice log, recording arrivals, the audio position in the last reading, and first versions of My Space, Library and Settings with the floating pill (`app/home`, `app/practice`). The switch is saved per device and off for everyone. Turn it on with `/reader/?preview-my-space=on` (`=off` turns it off), or with "Turn on My Space preview" in search once admin tools are unlocked. The practice log and recording arrivals record for everyone.
   - **To do later (2026-11-24):**
@@ -35,7 +38,6 @@ Planned and shelved work, collected 2026-11-02. Items are grouped by area, not r
     - Library in the new screens has no search, calendar settings or aliyah choices yet; today's Library panel still has them.
     - Removing a bookmark from the bookmarks list, and What's New.
     - Check the offline size budget with a production build, and run the full browser and WebKit suites.
-    - Add a line to the Privacy page saying practice history is kept on the device.
     - Check on an iPhone: listening with the screen locked may not be counted, and the pill's sliding bubble.
   - **Agreed on 2026-11-24:**
     - The new screens stay behind a switch saved on the device, off for everyone, until they reach full parity with today's settings and abilities ([inventory](../prototypes/navigation-settings/inventory.md)).
@@ -61,6 +63,7 @@ Planned and shelved work, collected 2026-11-02. Items are grouped by area, not r
 
 - **Nasso aliyah 4:** re-record the audio, then generate and review its cues.
 - **Word starts after long held notes:** the aligner places some words too late (or early) after a held note. The "possible late start" flag catches some of them. A real fix would combine the loudness drop with pitch tracking, or learn from reviewed corrections.
+- **Noach aliyah 6, Bereishit 9:24:** the verse now has `עָ֥שָׂה ל֖וֹ` as two words, so לוֹ got its own cue with a placeholder start of 1:41.19, halfway between עָשָׂה and בְּנוֹ. Set its real start in the cue editor by ear.
 - **Aligner decisions still open:** aligning passages shorter than an aliyah, following along live while someone reads, and accuracy for readers other than Yoni Davidov.
 
 ## App Store v1.2
@@ -75,14 +78,16 @@ Planned and shelved work, collected 2026-11-02. Items are grouped by area, not r
 
 - In the single-aliyah phone view, the highlight starts about 260 px above center and drifts down over the first lines. Adding space when Play starts was built and is turned off.
 - In Safari, toggling nekudot shifts the focal word by about 45 px.
-- Safari loses the text selection when going from Settings to Print.
-- In Match Torah Lines at a window 330 px wide or narrower, some full rows wrap onto a second line (seen in column 45, rows 1 and 7). From 340 px up they fit.
+- **Fixed 2026-11-29:** Safari lost the text selection when going from Settings to Print. The reader now keeps the last selection made in the Torah text until the next press on the text, and Print uses it (`rememberTextSelection` in `app/printing/print-selection.ts`).
+- **Fixed 2026-11-29:** in Match on a phone, rows longer than the screen wrapped onto a second line: 1,197 rows at 320 px, 44 at 340 px and 13 at 386 px. Most of the rows past 340 px are in column 78, in and around the Song of the Sea, where the scroll packs more words into a row. Each column's text now shrinks just enough for its longest row, as it already did from 551 px, and the song is sized on its own. The row spacing shrinks by the same amount, so the smaller rows don't look set apart. A whole-Torah check found no wrapped rows at 320, 340 or 600 px.
 
 ## Checks still to run
 
 - Safari print retests, and printing on a real printer.
 - On an iPhone: tapping a word during playback no longer flashes the previous word, and auto-scroll follows the tap. The first fix (2026-11-24) shipped in web release v2026.11-r4 and did not solve it. A second fix (2026-11-29, uncommitted) holds the tapped word's start time while the iOS engine reloads the recording and through the position it then reports, which iOS rounds to 1/600 s and so can land up to 1.7 ms before the word (73% of cue start times round down). Both fixes are JavaScript only and reach the app as web updates.
 - On an iPhone: the release setup, the browser focal center, keeping the screen awake during playback, a 1.1 phone installing the next web update, and the App Store Update Prompt's link.
+- App updates (2026-11-30, uncommitted, see `docs/app-updates.md` "Automatic Apply"): on a real iPhone, opening the Home Screen web app with a release waiting shows **Updating…** and opens on the new version; in the iPhone app, the capsule returns after 30 minutes away.
+  - **To decide:** every production push becomes a release for everyone, including pushes that change no app files (`scripts/build-pages-updates.ts` always allocates one). Cloudflare Pages build watch paths could skip pushes that only touch folders such as `docs/`, `prototypes/` and `experiments/`.
 
 ## Torah text to verify by hand
 
@@ -94,12 +99,6 @@ Compared 2026-11-23 against Miqra al pi ha-Masorah (MAM, the Reader's base text,
 
 | Verse | Column:row | Reader now | Kri in question | Sources with the kri | Sources without | Where to look |
 |---|---|---|---|---|---|---|
-| Bereishit 24:14 | 24:25 | `הַֽנַּעֲרָ֗` | kri with ה (נערה) | Chabad, ArtScroll | MAM, TanakhML | [Sefaria](https://www.sefaria.org/Genesis.24.14), [TanakhML](https://www.tanakhml.org/d11.php2xml?sfr=1&prq=24&pnt=tru&acc=tru&dia=tru&enc=heb&xml=fls), [Chabad](https://www.chabad.org/library/bible_cdo/aid/8219/jewish/Chapter-24.htm), ArtScroll `chu-org-1-24.xml`, paper `24.JPG` |
-| Bereishit 24:16 | 24:31 | `וְהַֽנַּעֲרָ֗` | kri with ה (נערה) | Chabad, ArtScroll | MAM, TanakhML | [Sefaria](https://www.sefaria.org/Genesis.24.16), [TanakhML](https://www.tanakhml.org/d11.php2xml?sfr=1&prq=24&pnt=tru&acc=tru&dia=tru&enc=heb&xml=fls), [Chabad](https://www.chabad.org/library/bible_cdo/aid/8219/jewish/Chapter-24.htm), ArtScroll `chu-org-1-24.xml`, paper `24.JPG` |
-| Bereishit 24:28 | 25:6 | `הַֽנַּעֲרָ֔` | kri with ה (נערה) | Chabad, ArtScroll | MAM, TanakhML | [Sefaria](https://www.sefaria.org/Genesis.24.28), [TanakhML](https://www.tanakhml.org/d11.php2xml?sfr=1&prq=24&pnt=tru&acc=tru&dia=tru&enc=heb&xml=fls), [Chabad](https://www.chabad.org/library/bible_cdo/aid/8219/jewish/Chapter-24.htm), ArtScroll `chu-org-1-24.xml`, paper `25.JPG` |
-| Bereishit 24:55 | 26:10 | `הַנַּעֲרָ֥` | kri with ה (נערה) | Chabad, ArtScroll | MAM, TanakhML | [Sefaria](https://www.sefaria.org/Genesis.24.55), [TanakhML](https://www.tanakhml.org/d11.php2xml?sfr=1&prq=24&pnt=tru&acc=tru&dia=tru&enc=heb&xml=fls), [Chabad](https://www.chabad.org/library/bible_cdo/aid/8219/jewish/Chapter-24.htm), ArtScroll `chu-org-1-24.xml`, paper `26.JPG` |
-| Bereishit 24:57 | 26:12 | `לַֽנַּעֲרָ֑` | kri with ה (נערה) | Chabad, ArtScroll | MAM, TanakhML | [Sefaria](https://www.sefaria.org/Genesis.24.57), [TanakhML](https://www.tanakhml.org/d11.php2xml?sfr=1&prq=24&pnt=tru&acc=tru&dia=tru&enc=heb&xml=fls), [Chabad](https://www.chabad.org/library/bible_cdo/aid/8219/jewish/Chapter-24.htm), ArtScroll `chu-org-1-24.xml`, paper `26.JPG` |
-| Bereishit 34:12 | 39:17 | `הַֽנַּעֲרָ֖` | kri with ה (נערה) | ArtScroll | MAM, TanakhML, Chabad | [Sefaria](https://www.sefaria.org/Genesis.34.12), [TanakhML](https://www.tanakhml.org/d11.php2xml?sfr=1&prq=34&pnt=tru&acc=tru&dia=tru&enc=heb&xml=fls), [Chabad](https://www.chabad.org/library/bible_cdo/aid/8229/jewish/Chapter-34.htm), ArtScroll `chu-org-1-34.xml`, paper `39.JPG` |
 | Shemot 32:19 | 99:35 | `מִיָּדָו֙#[מִיָּדָיו֙]` | kri מידיו | TanakhML, ArtScroll | MAM, Chabad | [Sefaria](https://www.sefaria.org/Exodus.32.19), [TanakhML](https://www.tanakhml.org/d11.php2xml?sfr=2&prq=32&pnt=tru&acc=tru&dia=tru&enc=heb&xml=fls), [Chabad](https://www.chabad.org/library/bible_cdo/aid/9893/jewish/Chapter-32.htm), ArtScroll `chu-org-2-32.xml`, paper `99.JPG` |
 | Bamidbar 12:3 | 167:20 | `עָנָ֣ו#[עָנָ֣יו]` | kri עניו | TanakhML, Chabad | MAM, ArtScroll | [Sefaria](https://www.sefaria.org/Numbers.12.3), [TanakhML](https://www.tanakhml.org/d11.php2xml?sfr=4&prq=12&pnt=tru&acc=tru&dia=tru&enc=heb&xml=fls), [Chabad](https://www.chabad.org/library/bible_cdo/aid/9940/jewish/Chapter-12.htm), ArtScroll `chu-org-4-12.xml`, paper `167.JPG` |
 | Bamidbar 23:13 | 183:9 | `לך#[לְכָה־ ]נָּ֨א` | kri לכה for ketiv לך | MAM, TanakhML | Chabad, ArtScroll, paper | [Sefaria](https://www.sefaria.org/Numbers.23.13), [TanakhML](https://www.tanakhml.org/d11.php2xml?sfr=4&prq=23&pnt=tru&acc=tru&dia=tru&enc=heb&xml=fls), [Chabad](https://www.chabad.org/library/bible_cdo/aid/9951/jewish/Chapter-23.htm), ArtScroll `chu-org-4-23.xml`, paper `183.JPG` |
@@ -157,6 +156,18 @@ The other reading wins under all three ways of counting (all editions, without M
 | Devarim 28:59 | 237:19 | `וׇחֳלָיִ֖ם` | `וָֽחֳלָיִ֥ם` | 3–6 | melody | [note](https://bdenckla.github.io/MAM-basics/MAM-with-doc/A5-Deuter.html#c28v59) |
 | Devarim 28:59 | 237:19 | `רָעִ֥ים` | `רָעִ֖ים` | 3–6 | melody | [note](https://bdenckla.github.io/MAM-basics/MAM-with-doc/A5-Deuter.html#c28v59) |
 
+**Cross-check of 2026-11-29.** Five research passes looked again at the items in this section. Reports and data are in [research/torah-text-comparison/2026-11-29](research/torah-text-comparison/2026-11-29/).
+
+- **נער written for נערה.** Done 2026-11-29. The Torah has 22 such places. Twenty-one are written without ה and Devarim 22:19 is written נערה, and all 22 are read naarah. The kri is now marked in all 21, including Bereishit 24:14, 24:16, 24:28, 24:55, 24:57 and 34:12, where the paper tikkun, Chabad and ArtScroll print it. Leningrad marks this kri in Devarim and leaves it implicit in Bereishit, which is why the sources split.
+- **Other kri/ketiv.** Keep Shemot 32:19, Bamidbar 12:3 and Bamidbar 23:13. At Bereishit 13:3 MAM points אהלה with no kri, and Leningrad and Ginsburg have kri אהלו. The paper tikkun confirms the four kri added on 2026-11-24.
+- **Bereishit 25:3.** The Aleppo leaf is lost. Zakef katan is in the Leningrad photograph, BHS, MAM, HaKeter and Mechon Mamre. Revia is in Letteris, Ginsburg, ArtScroll, Chabad and the paper tikkun. The choice changes the melody.
+- **Shirat HaYam.** The song rows match the Rambam's diagram (8:4) through row 28. The Rambam puts את מי at the start of row 30, and the 42-row models keep it at the end of row 29. The proposed column has blank rows 6 and 37 and rows 38–42 beginning ותקח, אחריה, סוס, ויצאו, ויבאו, for 42 rows. The row-by-row proposal is in `1-shirot-layout/recommended-layout.csv`. On hold at the owner's request (2026-11-29).
+- **Haazinu.** Keep columns 242 and 243. The six rows after the song (ויבא, העם, הדברים, לבבכם, אשר, התורה) are recorded by the Ramah and Lonzano and printed in Keset HaSofer's diagram and Tikkun Simanim. Row 23 beginning ואילים belongs to the 70-row practice. The Rambam manuscript and the Aleppo Codex use 67 rows.
+- **Row layout.** tikkun.io's first layout file names Tikkun Simanim. The paper tikkun is Tikkun Kor'im HaMeduyak (Ish Matzliach), and all 164 row endings checked on four of its pages match the Reader. Tikkunim and stencils break lines differently, and no source sets one standard.
+- **The 32 rows.** The earlier scan readings and Koren attributions were all confirmed. Bereishit 9:24 was the only one where the Reader differed from current MAM, and on 2026-11-29 it was changed to MAM's `עָ֥שָׂה ל֖וֹ` (mercha and no maqaf), the reading of both print scans. The other 27 words match MAM. The Reader leaves out MAM's varika (the small sign marking a sounded sheva) in six of them.
+- **Letteris transcription.** The 1866 Letteris print and HebrewBooks 50656 have simple sheva at Bamidbar 23:18 and Devarim 5:27, where the digital Letteris transcription has hataf patah. The earlier vote counts for those two rows gave Letteris the wrong reading.
+- **Edition families.** MAM, Breuer, the Jerusalem Crown, Mechon Mamre and HaKeter reconstruct the Aleppo Codex. WLC and TanakhML transcribe the Leningrad Codex and form their own group. Letteris, Ginsburg and Koren follow the received printed text, and Koren matched Heidenheim in all 32 Torah accent differences Schneider examined. Chabad.org's Tanakh is the Judaica Press text. ArtScroll does not name its Hebrew base.
+
 ## Size and speed
 
 - Store the Torah text data more compactly (2.27 MB).
@@ -168,5 +179,4 @@ The other reading wins under all three ways of counting (all editions, without M
 
 ## Content and launch
 
-- Review the draft wording of the privacy page (August 16).
-- Decide whether to use the suggested App Store subtitle, "Listen as each word lights up."
+- **Decided 2026-11-29:** the App Store subtitle becomes "Torah reading, word by word" (in `metadata/app-info/en-US.json`). A subtitle can only change with a new app version, so it goes live with v1.2.

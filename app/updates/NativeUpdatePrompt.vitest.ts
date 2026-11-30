@@ -6,6 +6,7 @@ import '../../css/master.css'
 import NativeUpdatePrompt from './NativeUpdatePrompt.svelte'
 import { nativeUpdatePromptDismissed, nativeUpdateState, updateChannel } from './update-state.ts'
 import { checkNativeUpdates } from './native-updates.ts'
+import { UPDATE_BREAK_MS } from './auto-update.ts'
 
 let target: HTMLElement
 let component: ReturnType<typeof mount> | null
@@ -79,4 +80,24 @@ test('new recordings and cues from the website use the same prompt as app update
   flushSync()
   expect(target.textContent).toContain('Update available')
   expect(target.querySelector('.service-worker-update-action')?.textContent).toBe('Apply')
+})
+
+test('a dismissed update is offered again when the user returns after a break', async () => {
+  updateChannel('web', { phase: 'ready', pending: true })
+  flushSync()
+  await page.getByRole('button', { name: 'Dismiss update' }).click()
+  expect(target.textContent).toBe('')
+  let visibilityState: DocumentVisibilityState = 'hidden'
+  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => visibilityState })
+  try {
+    const now = Date.now()
+    document.dispatchEvent(new Event('visibilitychange'))
+    vi.spyOn(Date, 'now').mockReturnValue(now + UPDATE_BREAK_MS)
+    visibilityState = 'visible'
+    document.dispatchEvent(new Event('visibilitychange'))
+    flushSync()
+    expect(target.textContent).toContain('Update available')
+  } finally {
+    Reflect.deleteProperty(document, 'visibilityState')
+  }
 })

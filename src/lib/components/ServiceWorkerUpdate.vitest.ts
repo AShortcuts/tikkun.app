@@ -1,6 +1,15 @@
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, expect, test, vi } from 'vitest'
 import ServiceWorkerUpdate from './ServiceWorkerUpdate.svelte'
+import { get } from 'svelte/store'
+import {
+  OPENING_HOLD_MS,
+  releaseOpening,
+  setOpeningCoversPage,
+  setReaderIdleCheck,
+  UPDATE_BREAK_MS,
+  updatingBehindOpening,
+} from '../../../app/updates/auto-update.ts'
 
 let component: ReturnType<typeof mount> | null = null
 let target: HTMLElement | null = null
@@ -13,6 +22,8 @@ afterEach(async () => {
   target = null
   vi.restoreAllMocks()
   vi.useRealTimers()
+  setOpeningCoversPage(false)
+  releaseOpening()
 
   if (serviceWorkerDescriptor) {
     Object.defineProperty(
@@ -27,39 +38,8 @@ afterEach(async () => {
 })
 
 test('replaces Apply with Cancel and suppresses reload after cancellation', async () => {
-  const waitingWorker = Object.assign(new EventTarget(), {
-    postMessage: vi.fn(),
-    state: 'installed' as ServiceWorkerState,
-  }) as unknown as ServiceWorker
-  const registration = Object.assign(new EventTarget(), {
-    waiting: waitingWorker,
-    installing: null,
-    update: vi.fn(async () => {}),
-  }) as unknown as ServiceWorkerRegistration
-  const serviceWorker = Object.assign(new EventTarget(), {
-    controller: {} as ServiceWorker,
-    getRegistrations: vi.fn(async () => [registration]),
-    register: vi.fn(async () => registration),
-  }) as unknown as ServiceWorkerContainer
-
-  serviceWorkerDescriptor = Object.getOwnPropertyDescriptor(
-    Navigator.prototype,
-    'serviceWorker'
-  )
-  Object.defineProperty(navigator, 'serviceWorker', {
-    configurable: true,
-    value: serviceWorker,
-  })
-  vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-    new Response(null, {
-      status: 200,
-      headers: { 'content-type': 'text/javascript' },
-    })
-  )
-
-  target = document.createElement('div')
-  document.body.appendChild(target)
-  component = mount(ServiceWorkerUpdate, { target })
+  const { waitingWorker, serviceWorker } = installWaitingWorker()
+  mountUpdate()
   await eventually(() => target?.querySelector('.service-worker-update'))
 
   const status = required<HTMLElement>('.service-worker-update')
@@ -83,7 +63,7 @@ test('replaces Apply with Cancel and suppresses reload after cancellation', asyn
   expect(cancelStyle.color).toBe(getComputedStyle(status).color)
   expect(cancelStyle.backgroundColor).toMatch(/ \/ 0\.1\)$/)
   expect(reload.disabled).toBe(false)
-  expect(target.querySelector('[aria-label="Dismiss update"]')).toBeNull()
+  expect(target?.querySelector('[aria-label="Dismiss update"]')).toBeNull()
 
   reload.click()
   flushSync()
@@ -97,6 +77,86 @@ test('replaces Apply with Cancel and suppresses reload after cancellation', asyn
   expect(required<HTMLButtonElement>('[aria-label="Dismiss update"]').textContent).toContain('Later')
   expect(waitingWorker.postMessage).toHaveBeenCalledTimes(1)
 })
+
+test('installs a waiting update behind the opening doors without showing the prompt', async () => {
+  const { waitingWorker } = installWaitingWorker()
+  setOpeningCoversPage(true)
+  mountUpdate()
+  await vi.waitFor(() => expect(waitingWorker.postMessage).toHaveBeenCalledWith({ type: 'SKIP_WAITING' }))
+  expect(target?.querySelector('.service-worker-update')).toBeNull()
+  expect(get(updatingBehindOpening)).toBe(true)
+})
+
+test('offers the prompt instead of installing behind the doors while the Reader is busy', async () => {
+  const stopIdleCheck = setReaderIdleCheck(() => false)
+  setOpeningCoversPage(true)
+  try {
+    const { waitingWorker } = installWaitingWorker()
+    mountUpdate()
+    await eventually(() => target?.querySelector('.service-worker-update'))
+    expect(waitingWorker.postMessage).not.toHaveBeenCalled()
+  } finally {
+    stopIdleCheck()
+  }
+})
+
+test('keeps the opening doors closed while a release found at launch downloads, then lets them open', async () => {
+  const { registration } = installWaitingWorker({ waiting: false })
+  const installing = Object.assign(new EventTarget(), { state: 'installing' as ServiceWorkerState }) as unknown as ServiceWorker
+  Object.assign(registration, { installing })
+  setOpeningCoversPage(true)
+  vi.useFakeTimers()
+  mountUpdate()
+  await vi.waitFor(() => expect(get(updatingBehindOpening)).toBe(true))
+  await vi.advanceTimersByTimeAsync(OPENING_HOLD_MS)
+  expect(get(updatingBehindOpening)).toBe(false)
+})
+
+test('offers a dismissed update again when the user returns after a break', async () => {
+  const { waitingWorker } = installWaitingWorker()
+  const returnAfterBreak = simulateVisibility()
+  try {
+    mountUpdate()
+    await eventually(() => target?.querySelector('.service-worker-update'))
+    required<HTMLButtonElement>('[aria-label="Dismiss update"]').click()
+    flushSync()
+    expect(target?.querySelector('.service-worker-update')).toBeNull()
+
+    returnAfterBreak()
+    flushSync()
+    expect(required('.service-worker-update').textContent).toContain('Update available')
+    expect(waitingWorker.postMessage).not.toHaveBeenCalled()
+  } finally {
+    Reflect.deleteProperty(document, 'visibilityState')
+  }
+})
+
+test('checks for a new release when the user returns after a break', async () => {
+  const { registration } = installWaitingWorker({ waiting: false })
+  const returnAfterBreak = simulateVisibility()
+  try {
+    mountUpdate()
+    await vi.waitFor(() => expect(registration.update).toHaveBeenCalledOnce())
+
+    returnAfterBreak()
+    expect(registration.update).toHaveBeenCalledTimes(2)
+  } finally {
+    Reflect.deleteProperty(document, 'visibilityState')
+  }
+})
+
+function simulateVisibility() {
+  let visibilityState: DocumentVisibilityState = 'visible'
+  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => visibilityState })
+  return () => {
+    const now = Date.now()
+    visibilityState = 'hidden'
+    document.dispatchEvent(new Event('visibilitychange'))
+    vi.spyOn(Date, 'now').mockReturnValue(now + UPDATE_BREAK_MS)
+    visibilityState = 'visible'
+    document.dispatchEvent(new Event('visibilitychange'))
+  }
+}
 
 test('removes obsolete local workers and app-shell caches without deleting Torah data', async () => {
   const unregisterFirst = vi.fn(async () => true)
@@ -169,4 +229,44 @@ function required<T extends Element>(selector: string): T {
   const element = target?.querySelector<T>(selector)
   if (!element) throw new Error(`Missing test element: ${selector}`)
   return element
+}
+
+function installWaitingWorker({ waiting = true } = {}) {
+  const waitingWorker = Object.assign(new EventTarget(), {
+    postMessage: vi.fn(),
+    state: 'installed' as ServiceWorkerState,
+  }) as unknown as ServiceWorker
+  const registration = Object.assign(new EventTarget(), {
+    waiting: waiting ? waitingWorker : null,
+    installing: null,
+    update: vi.fn(async () => {}),
+  }) as unknown as ServiceWorkerRegistration
+  const serviceWorker = Object.assign(new EventTarget(), {
+    controller: {} as ServiceWorker,
+    getRegistrations: vi.fn(async () => [registration]),
+    register: vi.fn(async () => registration),
+  }) as unknown as ServiceWorkerContainer
+
+  serviceWorkerDescriptor = Object.getOwnPropertyDescriptor(
+    Navigator.prototype,
+    'serviceWorker'
+  )
+  Object.defineProperty(navigator, 'serviceWorker', {
+    configurable: true,
+    value: serviceWorker,
+  })
+  vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+    new Response(null, {
+      status: 200,
+      headers: { 'content-type': 'text/javascript' },
+    })
+  )
+  return { waitingWorker, registration, serviceWorker }
+}
+
+function mountUpdate() {
+  target = document.createElement('div')
+  document.body.appendChild(target)
+  component = mount(ServiceWorkerUpdate, { target })
+  flushSync()
 }

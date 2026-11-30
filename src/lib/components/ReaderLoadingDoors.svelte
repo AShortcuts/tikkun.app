@@ -2,17 +2,18 @@
   import ReaderLoadingMark from './ReaderLoadingMark.svelte'
   import { createLoadingFill } from './reader-loading-fill.ts'
 
-  let { open, progress, step, oncomplete }: {
+  let { open, progress, step, updating = false, oncomplete }: {
     open: boolean
     progress: number
     step: number
+    updating?: boolean
     oncomplete: () => void
   } = $props()
   let upperDoor: HTMLDivElement | undefined = $state()
   // The doors part only once the fill has visibly completed, then hold briefly.
   let filled = $state(false)
   const parting = $derived(open && filled)
-  // Both halves share one fill, so the aleph stays whole until it splits.
+  // Every copy of the aleph shares one fill, so the halves match the whole mark exactly.
   const fill = createLoadingFill()
 
   $effect(() => {
@@ -38,18 +39,27 @@
   aria-live="polite"
   aria-hidden={open}
 >
-  <span class="loading-status">Opening your reading…</span>
+  <span class="loading-status">{updating ? 'Updating…' : 'Opening your reading…'}</span>
   <div class="reader-door northeast" bind:this={upperDoor} aria-hidden="true">
     <div class="door-paper">
       <!-- Each door carries the same fill so the full aleph splits along the seam. -->
-      <div class="aleph"><ReaderLoadingMark {progress} {step} {fill} onfilled={() => { filled = true }} /></div>
+      <div class="aleph"><ReaderLoadingMark {progress} {step} {fill} /></div>
     </div>
   </div>
   <div class="reader-door southwest" aria-hidden="true">
     <div class="door-paper">
       <div class="aleph"><ReaderLoadingMark {progress} {step} {fill} /></div>
-      <p class="caption">Opening your reading…</p>
+      <!-- Both captions are in the page, so a reload behind the doors shows the right one before hydration. -->
+      <p class="caption" class:updating>
+        <span class="opening-text">Opening your reading…</span>
+        <span class="update-text">Updating…</span>
+      </p>
     </div>
+  </div>
+  <!-- The browser clips each door's paper and ink separately, so the two halves always
+       leave a faint line through the letter. A whole copy shows until the doors move. -->
+  <div class="aleph whole" aria-hidden="true">
+    <ReaderLoadingMark {progress} {step} {fill} onfilled={() => { filled = true }} />
   </div>
 </section>
 
@@ -71,6 +81,17 @@
       --door-travel: calc(25vw + 25dvh + 2px);
     }
   }
+
+  /* After an update reloaded behind the closed doors, the caption is already showing. */
+  :global(html[data-opening-continues]) .caption {
+    animation: none;
+  }
+
+  .update-text { display: none; }
+  .caption.updating .opening-text,
+  :global(html[data-opening-continues]) .caption .opening-text { display: none; }
+  .caption.updating .update-text,
+  :global(html[data-opening-continues]) .caption .update-text { display: inline; }
 
   .loading-status {
     position: absolute;
@@ -96,11 +117,13 @@
   }
 
   .northeast .door-paper {
-    clip-path: polygon(0 0, 100% 0, 100% calc(100% + 1px));
+    clip-path: polygon(0 0, 100% 0, 100% 100%);
   }
 
+  /* The lower door is painted last and reaches 2px past the diagonal, so its
+     anti-aliased edge always lies over the solid upper door and no hairline shows. */
   .southwest .door-paper {
-    clip-path: polygon(0 0, 100% 100%, 0 100%);
+    clip-path: polygon(0 0, 2px 0, 100% calc(100% - 2px), 100% 100%, 0 100%);
   }
 
   /* The lower door eases into a slightly deeper tone during the hold before it moves.
@@ -128,6 +151,15 @@
     width: 100%;
     height: 100%;
   }
+
+  /* Only one copy shows at a time: the whole aleph at rest, then the two halves
+     from the frame the doors start to move. */
+  .door-paper .aleph { visibility: hidden; }
+  .parting .door-paper .aleph { animation: show-halves 1ms linear 300ms forwards; }
+  .parting .whole { animation: hide-whole 1ms linear 300ms forwards; }
+
+  @keyframes show-halves { to { visibility: visible; } }
+  @keyframes hide-whole { to { visibility: hidden; } }
 
   .caption {
     position: absolute;

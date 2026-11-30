@@ -30,7 +30,9 @@ let lineHeight: number
 
 beforeAll(async () => {
   createRoot()
-  await renderRun('2024-10-26:shacharis,main', { flushViewportUpdate: false })
+  // On a phone, Match sizes each Torah column's text to its longest row, so the row
+  // height comes from the reading the tests scroll through.
+  await renderRun('2025-03-01:shacharis,main', { flushViewportUpdate: false })
   const line = root.querySelector('tr')!
   lineHeight =
     line.nextElementSibling!.getBoundingClientRect().y -

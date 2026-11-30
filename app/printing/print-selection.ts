@@ -8,9 +8,39 @@ import type { PassageRange } from './print-model.ts'
 
 type SelectedWord = { page: number; line: number; fragment: number; word: number; annotated: boolean }
 
-export function capturePrintSelection(book: HTMLElement, selection = book.ownerDocument.getSelection()): SelectedWord[] {
+const CONTROL_SELECTOR = 'button, a[href], input, select, textarea, label, summary, [role="button"], [role="menuitem"], [role="menuitemradio"], [role="option"], [role="tab"], [role="switch"], [role="slider"]'
+
+function liveSelectionRanges(document: Document): Range[] {
+  const selection = document.getSelection()
   if (!selection || selection.isCollapsed) return []
-  const ranges = Array.from({ length: selection.rangeCount }, (_, index) => selection.getRangeAt(index))
+  return Array.from({ length: selection.rangeCount }, (_, index) => selection.getRangeAt(index))
+}
+
+/**
+ * Safari clears a text selection when a button such as Settings is pressed, so
+ * by the time Print opens the selection is gone. This keeps the last selection
+ * made in the Torah text until the next click or tap on the text itself, which
+ * starts a new selection or clears it in every browser.
+ */
+export function rememberTextSelection(book: HTMLElement, signal: AbortSignal): () => Range[] {
+  const document = book.ownerDocument
+  let remembered: Range[] = []
+  document.addEventListener('selectionchange', () => {
+    const ranges = liveSelectionRanges(document)
+    if (ranges.length) remembered = ranges.some((range) => range.intersectsNode(book)) ? ranges.map((range) => range.cloneRange()) : []
+  }, { signal })
+  document.addEventListener('pointerdown', (event) => {
+    const target = event.target
+    if (target instanceof Node && book.contains(target) && !(target instanceof Element && target.closest(CONTROL_SELECTOR))) remembered = []
+  }, { capture: true, signal })
+  return () => {
+    const ranges = liveSelectionRanges(document)
+    return ranges.length ? ranges : remembered.filter((range) => !range.collapsed)
+  }
+}
+
+export function capturePrintSelection(book: HTMLElement, ranges: Range[] = liveSelectionRanges(book.ownerDocument)): SelectedWord[] {
+  if (!ranges.length) return []
   return [...book.querySelectorAll<HTMLElement>('.word[data-word-index]')].filter(word => {
     if (word.hidden) return false
     return ranges.some(range => {

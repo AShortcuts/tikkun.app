@@ -10,6 +10,12 @@
   import { nativeContentReady, prepareNativeContent } from '../../../app/updates/content-runtime.ts'
   import { nativeWebReady } from '../../../app/updates/web-runtime.ts'
   import { checkNativeUpdates } from '../../../app/updates/native-updates.ts'
+  import {
+    clearOpeningContinues,
+    setOpeningCoversPage,
+    takeOpeningContinues,
+    updatingBehindOpening,
+  } from '../../../app/updates/auto-update.ts'
   import { markReaderShown } from '../../../app/updates/app-store.ts'
   import { isNativeApp } from '../../../app/platform/native.ts'
   import ReaderLoadingMark from './ReaderLoadingMark.svelte'
@@ -47,6 +53,11 @@
   let bootProgress = $state(documentProgress)
   let bootStep = $state((1 - documentProgress) / defaultStartupSteps)
   let doorsVisible = $state(true)
+  // This page replaced one that was installing an update behind the same opening.
+  const openingContinues = typeof document !== 'undefined' && takeOpeningContinues()
+  // While an update installs behind the opening, it counts as one more startup step,
+  // so the aleph keeps filling slowly under its usual rules and the doors stay shut.
+  const openingProgress = $derived($updatingBehindOpening ? Math.min(bootProgress, 1 - bootStep) : bootProgress)
   let themeColor = $state(typeof document === 'undefined' ? ''
     : getComputedStyle(document.documentElement).getPropertyValue('--paper-color').trim())
   let disposed = false
@@ -56,6 +67,13 @@
 
   $effect(() => {
     if (bootState === 'ready' && !(loadingAnimation === 'doors' && doorsVisible)) markReaderShown()
+  })
+
+  // Until the Reader is ready, or while an update holds them, the doors stay shut and an update can reload behind them.
+  $effect(() => {
+    setOpeningCoversPage(loadingAnimation === 'doors' && doorsVisible
+      && (bootState === 'loading' || $updatingBehindOpening))
+    return () => setOpeningCoversPage(false)
   })
 
   onNavigate(({ from, to }) => {
@@ -237,10 +255,14 @@
 
   {#if loadingAnimation === 'doors' && doorsVisible && bootState !== 'failed'}
     <ReaderLoadingDoors
-      open={bootState === 'ready'}
-      progress={bootProgress}
+      open={bootState === 'ready' && !$updatingBehindOpening}
+      progress={openingProgress}
       step={bootStep}
-      oncomplete={() => { doorsVisible = false }}
+      updating={$updatingBehindOpening || openingContinues}
+      oncomplete={() => {
+        doorsVisible = false
+        clearOpeningContinues()
+      }}
     />
   {:else if bootState !== 'ready'}
     <section

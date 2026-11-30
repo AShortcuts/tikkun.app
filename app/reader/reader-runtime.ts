@@ -1,6 +1,6 @@
 import { resolveReadingRun } from '../view-model/navigation/parsha-routes.ts'
 import { trackAnalytics } from '../analytics/client.ts'
-import { capturePrintSelection, selectedPrintRange } from '../printing/print-selection.ts'
+import { capturePrintSelection, rememberTextSelection, selectedPrintRange } from '../printing/print-selection.ts'
 import { createPlaybackAnalytics, trackPreferenceChanges } from '../analytics/observers.ts'
 import { readerRouteKind } from '../analytics/schema.ts'
 import { readingTiming } from '../analytics/reading-timing.ts'
@@ -17,6 +17,7 @@ import { listenForRevealGesture } from './reveal-gesture.ts'
 import { createPlaybackLeadSpace, type PlaybackLeadSpace } from './playback-lead-space.ts'
 import { findReadingVerseStartWord, readingVerseAtWord } from './reading-verse-target.ts'
 import { createAppStorePrompt, createNativeUpdatePrompt } from '../updates/native-update-prompt.ts'
+import { setReaderIdleCheck } from '../updates/auto-update.ts'
 import { appStorePreview } from '../updates/app-store.ts'
 import { loadPassageTokens } from '../audio/passage-tokens.ts'
 import { audioButtonState } from '../reading/audio-button-state.ts'
@@ -3193,7 +3194,7 @@ export function startReaderRuntime({
       const run = display?.viewModel.relevantRuns.find(run => run.scroll === 'esther') ?? current?.run
       if (!display || !run || (run.scroll === 'torah' && !current?.aliyahIndex)) throw new Error('Open a reading before printing.')
       const context = createPrintContext(run, current?.aliyahIndex ?? undefined, formatTopBarTitle(display.viewModel.displayTitleForRun(run)))
-      const selectedWords = capturePrintSelection(book)
+      const selectedWords = capturePrintSelection(book, printTextSelection())
       commandPaletteGlobal?.close()
       readerSettingsGlobal?.close({ restoreFocus: false })
       aliyahNavigationGlobal?.closeCompact()
@@ -3250,6 +3251,7 @@ export function startReaderRuntime({
     if (readerShellGlobal === readerShell) readerShellGlobal = null
   })
   const book = getBook()
+  const printTextSelection = rememberTextSelection(book, scope.signal)
   const readerViewport = createReaderViewport(scope, window)
   readerViewportGlobal = readerViewport
   syncEffectiveReaderPagePresentation({ rerender: false })
@@ -3763,12 +3765,18 @@ export function startReaderRuntime({
     setupReaderViewportResize(scope, book)
 
     const canInterrupt = () => readerPlayback.snapshot().paused && !recordingMode.enabled && !cueAuthoringGlobal?.isActive()
-    if (isNativeApp()) createNativeUpdatePrompt(scope, document, () => {
-      if (!readerPlayback.snapshot().paused) throw new Error('Pause audio before applying the update.')
-      if (cueAuthoringGlobal?.isActive() || recordingMode.enabled) throw new Error('Finish recording or editing before applying the update.')
+    const updateBlocker = () => {
+      if (!readerPlayback.snapshot().paused) return 'Pause audio before applying the update.'
+      if (cueAuthoringGlobal?.isActive() || recordingMode.enabled) return 'Finish recording or editing before applying the update.'
       if (downloadLibrary?.snapshot().entries.some(entry => ['queued', 'downloading', 'verifying', 'removing'].includes(entry.phase))) {
-        throw new Error('Wait for downloads to finish, or pause them before applying the update.')
+        return 'Wait for downloads to finish, or pause them before applying the update.'
       }
+      return null
+    }
+    scope.own(setReaderIdleCheck(() => updateBlocker() === null))
+    if (isNativeApp()) createNativeUpdatePrompt(scope, document, () => {
+      const blocker = updateBlocker()
+      if (blocker) throw new Error(blocker)
       const reading = captureCurrentLastReading()
       if (!reading) throw new Error('Wait for your reading to load before applying the update.')
       saveLastReading(browserLocalStorage, reading)

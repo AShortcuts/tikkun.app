@@ -105,7 +105,7 @@ export const publicAliyotByParsha: Readonly<
       "number": 6,
       "audioId": "noach-6",
       "cueStatus": "cued",
-      "expectedTokenCount": 347,
+      "expectedTokenCount": 348,
       "readerHash": "#/torah/parsha/noach/1-9-18"
     },
     {
@@ -426,21 +426,21 @@ export const publicAliyotByParsha: Readonly<
     {
       "number": 1,
       "audioId": "vayeshev-1",
-      "cueStatus": "missing",
+      "cueStatus": "cued",
       "expectedTokenCount": 148,
       "readerHash": "#/torah/parsha/vayeshev/1-37-1"
     },
     {
       "number": 2,
       "audioId": "vayeshev-2",
-      "cueStatus": "missing",
+      "cueStatus": "cued",
       "expectedTokenCount": 124,
       "readerHash": "#/torah/parsha/vayeshev/1-37-12"
     },
     {
       "number": 3,
       "audioId": "vayeshev-3",
-      "cueStatus": "missing",
+      "cueStatus": "cued",
       "expectedTokenCount": 159,
       "readerHash": "#/torah/parsha/vayeshev/1-37-23"
     },

@@ -2,11 +2,21 @@
   import { base } from '$app/paths'
   import { onMount } from 'svelte'
   import { isNativeApp } from '../../../app/platform/native.ts'
+  import {
+    holdOpeningForUpdate,
+    markOpeningContinues,
+    OPENING_HOLD_MS,
+    releaseOpening,
+    watchReturnAfterBreak,
+  } from '../../../app/updates/auto-update.ts'
   import UpdatePrompt from './UpdatePrompt.svelte'
 
   let visible = $state(false)
   let waitingWorker: ServiceWorker | null = null
+  let registration: ServiceWorkerRegistration | null = null
   let reloadingForUpdate = $state(false)
+  // Set while an update installs behind the Reader's closed opening doors, without the prompt.
+  let behindOpening = false
   let updateError = $state<string | null>(null)
   let activationTimer: number | null = null
   const activationTimeoutMs = 10_000
@@ -21,6 +31,13 @@
   function markUpdateFailed() {
     clearActivationTimer()
     reloadingForUpdate = false
+    if (behindOpening) {
+      // The user never asked for this one, so open the Reader and offer it rather than report an error.
+      behindOpening = false
+      releaseOpening()
+      visible = true
+      return
+    }
     updateError = 'Update did not finish. Reload the page to try again.'
   }
 
@@ -46,12 +63,17 @@
       return
     }
     if (!waitingWorker || reloadingForUpdate) return
+    updateError = null
+    activateWaitingWorker()
+  }
+
+  function activateWaitingWorker() {
+    if (!waitingWorker) return
     // Activation cannot be undone; a later Apply can still reload into that worker.
     if (waitingWorker.state === 'activated' || navigator.serviceWorker.controller === waitingWorker) {
-      reloadPage()
+      finishUpdate()
       return
     }
-    updateError = null
     reloadingForUpdate = true
     try {
       waitingWorker.postMessage({ type: 'SKIP_WAITING' })
@@ -65,6 +87,11 @@
     window.location.reload()
   }
 
+  function finishUpdate() {
+    if (behindOpening) markOpeningContinues()
+    reloadPage()
+  }
+
   onMount(() => {
     // Local UI demonstration only: never touch workers, downloads, or navigation.
     if (import.meta.env.DEV && new URLSearchParams(window.location.search).get('preview-update') === '1') {
@@ -76,6 +103,15 @@
     if (!('serviceWorker' in navigator)) return
 
     const listeners = new AbortController()
+    const stopWatchingReturns = watchReturnAfterBreak(window, () => {
+      // Back after a break: offer a waiting release again, even after Later, and look for a
+      // newer one. An open tab or Home Screen app otherwise only checks when it loads a page.
+      if (waitingWorker && !behindOpening) visible = true
+      registration?.update().catch((error) => {
+        console.error('Failed to check for an application update', error)
+      })
+    })
+    listeners.signal.addEventListener('abort', stopWatchingReturns)
     const workerUrl = `${base}/service-worker.js`
     const scope = `${base}/`
     const isLocalDevelopment = [
@@ -87,7 +123,6 @@
     const showUpdate = (worker: ServiceWorker) => {
       waitingWorker = worker
       updateError = null
-      visible = true
       worker.addEventListener(
         'statechange',
         () => {
@@ -97,10 +132,23 @@
         },
         { signal: listeners.signal }
       )
+      if (reloadingForUpdate) return
+      // A release that is ready while the opening doors are still closed installs behind them.
+      if (holdOpeningForUpdate()) {
+        behindOpening = true
+        activateWaitingWorker()
+        return
+      }
+      releaseOpening()
+      visible = true
     }
 
     const watchInstallingWorker = (worker: ServiceWorker | null) => {
       if (!worker) return
+      // A release found at launch often finishes downloading behind the closed opening doors.
+      if (navigator.serviceWorker.controller && holdOpeningForUpdate()) {
+        window.setTimeout(() => { if (!behindOpening) releaseOpening() }, OPENING_HOLD_MS)
+      }
       worker.addEventListener(
         'statechange',
         () => {
@@ -117,7 +165,7 @@
       () => {
         if (reloadingForUpdate) {
           clearActivationTimer()
-          window.location.reload()
+          finishUpdate()
         }
       },
       { signal: listeners.signal }
@@ -155,18 +203,19 @@
           return
         }
 
-        const registration = await navigator.serviceWorker.register(workerUrl, {
+        registration = await navigator.serviceWorker.register(workerUrl, {
           scope,
         })
-        if (registration.waiting) showUpdate(registration.waiting)
-        watchInstallingWorker(registration.installing)
-        registration.addEventListener(
+        const activeRegistration = registration
+        if (activeRegistration.waiting) showUpdate(activeRegistration.waiting)
+        watchInstallingWorker(activeRegistration.installing)
+        activeRegistration.addEventListener(
           'updatefound',
-          () => watchInstallingWorker(registration.installing),
+          () => watchInstallingWorker(activeRegistration.installing),
           { signal: listeners.signal }
         )
 
-        if (navigator.serviceWorker.controller) await registration.update()
+        if (navigator.serviceWorker.controller) await activeRegistration.update()
       } catch (error) {
         if (listeners.signal.aborted) return
         console.error('Failed to prepare the application service worker', error)

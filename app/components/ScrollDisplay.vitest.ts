@@ -274,7 +274,8 @@ test('evicts a mounted page into a same-height placeholder', async () => {
   const placeholder = root.querySelector<HTMLElement>(
     `[data-page-placeholder="${pageNumber}"]`
   )
-  expect(placeholder?.style.height).toBe(`${measuredHeight}px`)
+  // Rows sized to fit a phone have fractional heights, which the browser rounds when it serializes them.
+  expect(Number.parseFloat(placeholder?.style.height ?? '')).toBeCloseTo(measuredHeight, 1)
 })
 
 async function renderRun(runId: string) {

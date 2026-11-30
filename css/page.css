@@ -567,6 +567,19 @@ html[data-reader-theme='dark'] .word[data-recording-issue] {
   line-height: var(--match-line-height);
 }
 
+/* On a phone, text shrunk to fit its row gets row spacing shrunk to match. */
+.tikkun-book[data-reader-layout='match'][data-reader-sides='one']
+  tr:not([data-shirah-kind])
+  > .line {
+  line-height: calc(var(--match-line-height) * var(--match-line-scale, 1));
+}
+
+.tikkun-book[data-reader-layout='match'][data-reader-sides='one']
+  tr[data-shirah-kind='sea']
+  > .line {
+  line-height: calc(var(--match-line-height) * var(--match-shirah-line-scale, 1));
+}
+
 .tikkun-book[data-reader-layout='match'][data-reader-sides='two'] .tikkun-page {
   position: relative;
   font-size: clamp(0.95rem, 1.45vw, 1.35rem);
@@ -628,16 +641,9 @@ html[data-reader-side-order='torah-right']
   grid-row: 1;
 }
 
-.tikkun-book[data-reader-layout='match'][data-reader-sides='two']
+.tikkun-book[data-reader-layout='match']
   tr:not([data-shirah-kind]) .reader-text-flow {
   font-size: var(--match-text-scale, 1em);
-}
-
-@media (min-width: 551px) {
-  .tikkun-book[data-reader-layout='match']
-    tr:not([data-shirah-kind]) .reader-text-flow {
-    font-size: var(--match-text-scale, 1em);
-  }
 }
 
 .tikkun-book[data-reader-layout='match'] .mod-match-fitted

@@ -155,9 +155,10 @@ export function readerPageFont(page: HTMLElement) {
   return `${style.fontStyle} ${style.fontWeight} ${style.fontSize}/${style.lineHeight} ${style.fontFamily}`
 }
 
-function measureOrdinaryMatchLines(page: HTMLElement) {
+/** With joinFragments, a row's pieces are measured side by side with 1em between them, as a phone lays out the song's rows. */
+function measureOrdinaryMatchLines(page: HTMLElement, rows = 'tr:not([data-shirah-kind])', joinFragments = false) {
   const flows = [...page.querySelectorAll<HTMLElement>(
-    'tr:not([data-shirah-kind]) [data-reader-canonical="true"] .reader-text-flow',
+    `${rows} [data-reader-canonical="true"] .reader-text-flow`,
   )]
   if (!flows.length) return []
   const font = readerPageFont(page)
@@ -172,6 +173,7 @@ function measureOrdinaryMatchLines(page: HTMLElement) {
   const samples = flows.map((flow) => flow.cloneNode(true) as HTMLElement)
   probe.append(...samples)
   document.body.append(probe)
+  const em = Number.parseFloat(getComputedStyle(probe).fontSize)
   const widths: MatchLineWidth[] = []
   for (const annotations of [true, false]) {
     applyAnnotationMode(probe, annotations)
@@ -183,7 +185,10 @@ function measureOrdinaryMatchLines(page: HTMLElement) {
         return sum + Number.parseFloat(style.paddingLeft) + Number.parseFloat(style.paddingRight)
           + Number.parseFloat(style.borderLeftWidth) + Number.parseFloat(style.borderRightWidth)
       }, 0)
-      widths.push({ width: flow.getBoundingClientRect().width, fixedInsets })
+      const width = joinFragments
+        ? [...flow.querySelectorAll<HTMLElement>('.fragment')].reduce((sum, fragment, index) => sum + fragment.getBoundingClientRect().width + (index ? em : 0), 0)
+        : flow.getBoundingClientRect().width
+      widths.push({ width, fixedInsets })
     }
   }
   probe.remove()
@@ -194,7 +199,10 @@ function measureOrdinaryMatchLines(page: HTMLElement) {
 }
 
 function sizeOrdinaryMatchLines(page: HTMLElement, sides: ReaderPagePresentation['sides']) {
-  if (sides === 'one' && !window.matchMedia(WIDE_READER_QUERY).matches) return
+  if (sides === 'one' && !window.matchMedia(WIDE_READER_QUERY).matches) {
+    shrinkNarrowMatchText(page)
+    return
+  }
   const row = page.querySelector<HTMLElement>('tr:not([data-shirah-kind])')
   const book = page.closest<HTMLElement>('.tikkun-book')
   const table = page.querySelector('table')
@@ -231,6 +239,38 @@ function sizeOrdinaryMatchLines(page: HTMLElement, sides: ReaderPagePresentation
     (sideWidth - line.fixedInsets) / (line.width - line.fixedInsets + 2),
   ))
   page.style.setProperty('--match-text-scale', `${scale}em`)
+}
+
+/**
+ * A phone has no margins to borrow, so a column whose longest row is wider than
+ * the screen gets text just small enough for that row, where its rows used to
+ * wrap. Columns that already fit keep their size. The Song of the Sea is sized
+ * on its own, as on wider screens, with one size across the pages it spans.
+ */
+function shrinkNarrowMatchText(page: HTMLElement) {
+  const scale = narrowMatchTextScale(page, 'tr:not([data-shirah-kind])')
+  if (scale < 1) {
+    page.style.setProperty('--match-text-scale', `${scale}em`)
+    page.style.setProperty('--match-line-scale', String(scale))
+  }
+  const song = 'tr[data-shirah-kind="sea"]'
+  const book = page.closest<HTMLElement>('.tikkun-book')
+  if (!book || !page.querySelector(song)) return
+  const songPages = [...new Set([...book.querySelectorAll<HTMLElement>(song)].map((row) => row.closest<HTMLElement>('.tikkun-page')!))]
+  const songScale = Math.min(...songPages.map((member) => narrowMatchTextScale(member, song, true)))
+  if (songScale < 1) songPages.forEach((member) => {
+    member.style.setProperty('--match-shirah-text-scale', `${songScale}em`)
+    member.style.setProperty('--match-shirah-line-scale', String(songScale))
+  })
+}
+
+function narrowMatchTextScale(page: HTMLElement, rows: string, joinFragments = false) {
+  const content = page.querySelector<HTMLElement>(`${rows} .line-content`)
+  if (!content || content.clientWidth === 0) return 1
+  const width = content.getBoundingClientRect().width
+  return Math.min(1, ...measureOrdinaryMatchLines(page, rows, joinFragments).map((line) =>
+    (width - line.fixedInsets) / (line.width - line.fixedInsets + 2),
+  ))
 }
 
 function clearMatchSongFrame(page: HTMLElement) {
@@ -293,6 +333,7 @@ function sizeMatchShirah(
     member.style.removeProperty('--match-shirah-inline-size')
     member.style.removeProperty('--match-shirah-inline-offset')
     member.style.removeProperty('--match-shirah-text-scale')
+    member.style.removeProperty('--match-shirah-line-scale')
     member.style.removeProperty('--match-haazinu-gap')
   }
 
@@ -1020,7 +1061,9 @@ function clearReaderPageLayout(page: HTMLElement, presentation: ReaderPagePresen
   removeLayoutStyle(page, '--match-shirah-inline-size')
   removeLayoutStyle(page, '--match-shirah-aliyah-display')
   removeLayoutStyle(page, '--match-shirah-text-scale')
+  removeLayoutStyle(page, '--match-shirah-line-scale')
   removeLayoutStyle(page, '--match-text-scale')
+  removeLayoutStyle(page, '--match-line-scale')
   removeLayoutStyle(page, '--match-haazinu-gap')
   removeLayoutStyle(page, '--match-ordinary-inline-size')
   removeLayoutStyle(page, '--match-ordinary-inline-offset')

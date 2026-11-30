@@ -1,0 +1,71 @@
+/* Shared layout for the new loading-screen options; mirrors ReaderLoadingDoors. */
+@property --roll-progress {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
+
+.demo-cover {
+  --mark-size: clamp(144px, 32vmin, 228px);
+  position: fixed;
+  z-index: 400;
+  inset: 0;
+  overflow: hidden;
+  color: var(--text-color);
+}
+
+.demo-cover.open { pointer-events: none; }
+
+.demo-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.demo-seal {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.demo-aleph {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: var(--mark-size);
+  height: var(--mark-size);
+  transform: translate(-50%, -50%);
+}
+
+/* Extra specificity beats the mark's own scoped 6rem size. */
+.demo-cover .demo-aleph .reader-loading-mark { width: 100%; height: 100%; }
+
+.demo-caption {
+  position: absolute;
+  top: calc(50% + var(--mark-size) / 2 + 28px);
+  left: 0;
+  right: 0;
+  margin: 0;
+  color: var(--light-text-color);
+  text-align: center;
+  font-family: Lora, serif;
+  font-size: clamp(0.9rem, 2.8vmin, 1.25rem);
+  line-height: 1.5;
+  animation: demo-caption-appear 320ms ease-out;
+}
+
+@keyframes demo-caption-appear { from { opacity: 0; } }
+
+/* The aleph steps back: no blur and no growth, so it never looks like it bursts. */
+@keyframes demo-seal-recede {
+  to { opacity: 0; transform: scale(0.97); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .demo-cover * { animation: none !important; }
+  .demo-cover.open { visibility: hidden; }
+}
+

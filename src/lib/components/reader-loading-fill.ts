@@ -92,6 +92,7 @@ export function createLoadingFill(): LoadingFill {
       creepStart = clock
     }
     let value = shown ?? target
+    const before = value
     if (prefersReducedMotion()) {
       value = target
       velocity = 0
@@ -107,7 +108,8 @@ export function createLoadingFill(): LoadingFill {
       }
       const ceiling = Math.min(1, target + creepShare)
       if (value > ceiling) {
-        value = ceiling
+        // Never below what already shows, such as a fill carried over from the page an update replaced.
+        value = Math.max(ceiling, before)
         velocity = 0
       }
     }

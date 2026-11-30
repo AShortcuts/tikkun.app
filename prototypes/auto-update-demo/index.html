@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tikkun update demo</title>
+<style>
+  :root { font: 15px/1.45 "Instrument Sans", system-ui, sans-serif; color: #1d1d1b; background: #ecebe6; }
+  body { margin: 0; padding: 20px 24px 28px; }
+  h1 { font: 600 1.15rem/1.2 inherit; margin: 0 0 4px; }
+  p.lede { margin: 0 0 16px; color: #5b5a55; max-width: 64rem; }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+  button { font: inherit; border: 1px solid #c9c7bf; background: #fff; border-radius: 999px; padding: 7px 14px; cursor: pointer; }
+  button:hover { background: #f7f6f2; }
+  button.primary { background: #1d1d1b; color: #fff; border-color: #1d1d1b; }
+  .phones { display: flex; gap: 20px; flex-wrap: wrap; }
+  .phone { display: grid; gap: 8px; }
+  .phone h2 { font: 600 0.95rem/1.2 inherit; margin: 0; }
+  .phone .status { font-size: 0.85rem; color: #5b5a55; min-height: 1.3em; }
+  /* Each phone renders at a real 390 x 760 viewport, scaled down so three fit side by side. */
+  .frame { position: relative; width: 351px; height: 684px; border-radius: 26px; overflow: hidden; border: 8px solid #1d1d1b; background: #000; }
+  iframe { width: 390px; height: 760px; border: 0; background: #fff; transform: scale(0.9); transform-origin: 0 0; }
+  .away { position: absolute; inset: 0; background: #1d1d1b; color: #fff; display: grid; place-items: center; opacity: 0; pointer-events: none; transition: opacity 180ms; }
+  .away.on { opacity: 1; }
+  ol { margin: 0; padding-left: 1.1rem; font-size: 0.82rem; color: #3d3c38; max-height: 150px; overflow: auto; width: 351px; }
+</style>
+</head>
+<body>
+<h1>Tikkun update demo</h1>
+<p class="lede">Each phone runs a real production build with a real service worker. Use <b>Publish a release</b> before trying a moment while the app is open.</p>
+<div class="controls">
+  <button class="primary" data-command="launch">Ship a release while closed, then open</button>
+  <button class="primary" data-command="publish">Publish a release</button>
+  <button data-command="break">Leave 31 minutes, come back</button>
+  <button data-command="reading">Open another reading</button>
+  <button data-command="aliyah">Open another aliyah</button>
+  <button data-command="reset">Start over</button>
+  <label><input type="checkbox" data-network> Slow network (0.4 s per request)</label>
+</div>
+<div class="phones">
+  <section class="phone" data-origin="http://127.0.0.1:4317">
+    <h2>Before: prompt only</h2>
+    <div class="status"></div>
+    <div class="frame"><iframe title="Before"></iframe><div class="away">Away for 31 minutes</div></div>
+    <ol></ol>
+  </section>
+  <section class="phone" data-origin="http://127.0.0.1:4318">
+    <h2>Now: updates while opening</h2>
+    <div class="status"></div>
+    <div class="frame"><iframe title="Now"></iframe><div class="away">Away for 31 minutes</div></div>
+    <ol></ol>
+  </section>
+</div>
+<script>
+  const start = '/reader/#/torah/parsha/noach'
+  const phones = [...document.querySelectorAll('.phone')].map((element) => ({
+    element,
+    origin: element.dataset.origin,
+    frame: element.querySelector('iframe'),
+    status: element.querySelector('.status'),
+    away: element.querySelector('.away'),
+    log: element.querySelector('ol'),
+    worker: null,
+    prompt: null,
+  }))
+  const started = performance.now()
+  const note = (phone, text) => {
+    const item = document.createElement('li')
+    item.textContent = ((performance.now() - started) / 1000).toFixed(1) + 's  ' + text
+    phone.log.prepend(item)
+  }
+  const showStatus = (phone) => {
+    const update = phone.worker?.waiting ? 'Release waiting to install' : 'Up to date'
+    phone.status.textContent = update + (phone.prompt ? '  ·  Prompt: ' + phone.prompt : '')
+  }
+  for (const phone of phones) phone.frame.src = phone.origin + start
+  addEventListener('message', (event) => {
+    const phone = phones.find((candidate) => candidate.origin === event.origin)
+    if (!phone || !event.data?.demo) return
+    const { type, detail } = event.data
+    if (type === 'worker') {
+      phone.worker = detail
+      // A first visit installs the service worker; one more load puts the phone under its control.
+      if (!detail.controlled && !phone.preparing) {
+        phone.preparing = true
+        note(phone, 'Installing the app for the first time')
+        setTimeout(() => { phone.frame.src = phone.origin + start }, 1500)
+      }
+    }
+    if (type === 'prompt') { phone.prompt = detail; note(phone, detail ? 'Prompt shows: ' + detail : 'Prompt hidden') }
+    if (type === 'loaded') { phone.prompt = null; note(phone, 'Page loaded ' + (detail.hash || '')) }
+    if (type === 'applying') note(phone, 'Installing the update')
+    showStatus(phone)
+  })
+  const send = (command) => {
+    for (const phone of phones) phone.frame.contentWindow.postMessage({ demoCommand: command }, phone.origin)
+  }
+  document.querySelector('.controls').addEventListener('click', async (event) => {
+    const command = event.target.closest('button')?.dataset.command
+    if (!command) return
+    if (command === 'launch') {
+      for (const phone of phones) { note(phone, 'Closed; a release ships; opened again'); phone.frame.src = 'about:blank' }
+      await new Promise((resolve) => setTimeout(resolve, 250))
+      await Promise.all(phones.map((phone) => fetch(phone.origin + '/__demo/publish', { method: 'POST' })))
+      for (const phone of phones) phone.frame.src = phone.origin + start
+      return
+    }
+    if (command === 'break') {
+      for (const phone of phones) phone.away.classList.add('on')
+      await new Promise((resolve) => setTimeout(resolve, 900))
+      send('break')
+      for (const phone of phones) phone.away.classList.remove('on')
+      return
+    }
+    send(command)
+  })
+  document.querySelector('[data-network]').addEventListener('change', (event) => {
+    const delay = event.target.checked ? 400 : 0
+    for (const phone of phones) fetch(phone.origin + '/__demo/network?delay=' + delay, { method: 'POST' })
+  })
+</script>
+</body>
+</html>
