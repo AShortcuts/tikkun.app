@@ -13,6 +13,8 @@ export class NativeAudioController extends EventEmitter<AudioControllerEvents> i
   private id: string | null = null
   private installedID: string | null = null
   private state: NativePlaybackState | null = null
+  // Position the Reader asked for while the bridge has not yet answered the seek.
+  private seekTarget: number | null = null
   private failure: Error | null = null
   private rate = 1
   private destroyed = false
@@ -97,6 +99,7 @@ export class NativeAudioController extends EventEmitter<AudioControllerEvents> i
     this.id = null
     this.activeSession = null
     this.state = null
+    this.seekTarget = null
     this.failure = null
     this.web.clearSession()
     this.useWeb = false
@@ -145,7 +148,15 @@ export class NativeAudioController extends EventEmitter<AudioControllerEvents> i
     if (!Number.isFinite(time)) throw new TypeError('Seek time must be finite')
     if (this.useWeb) { this.web.seek(time); return }
     const id = this.id
-    if (id) this.background(this.command(id, () => this.bridge.seek({ sessionID: id, time })))
+    if (!id) return
+    // Native state keeps reporting the pre-seek position until the bridge answers, which
+    // would briefly highlight and scroll to the wrong word. Report the target right away.
+    this.seekTarget = time
+    if (this.state) this.accept({ ...this.state, currentTime: time })
+    this.background(this.command(id, async () => {
+      try { return await this.bridge.seek({ sessionID: id, time }) }
+      finally { if (this.seekTarget === time) this.seekTarget = null }
+    }))
   }
 
   seekToStart() {
@@ -219,8 +230,9 @@ export class NativeAudioController extends EventEmitter<AudioControllerEvents> i
   }
 
   private accept(value: unknown) {
-    const state = parseNativePlaybackState(value)
+    let state = parseNativePlaybackState(value)
     if (this.destroyed || !this.id || state.sessionID !== this.id || this.useWeb) return
+    if (this.seekTarget !== null) state = { ...state, currentTime: this.seekTarget }
     if (!this.activeSession?.segments[state.segmentIndex]) throw new Error('Native playback returned an invalid segment')
     const previous = this.state
     if (previous && state.revision < previous.revision) return

@@ -12,12 +12,25 @@ import {
 } from '../persistence/persisted-state.ts'
 
 export const LAST_READING_STORAGE_KEY = 'tikkun.last-reading'
+/** How long the reader offers to resume the last reading. */
 export const LAST_READING_MAX_AGE_MS = 48 * 60 * 60 * 1000
+/** How long the last reading stays saved, so Continue can still show it. */
+export const LAST_READING_KEPT_MS = 30 * 24 * 60 * 60 * 1000
+
+/** Where the recording stood, in seconds, when the reading was last saved. */
+export interface LastReadingAudio {
+  id: string
+  time: number
+  length: number
+  /** The word being read, so resuming can return to it. */
+  tokenKey?: string
+}
 
 export interface LastReading {
   hash: string
   parshaName: string
   aliyahLabel?: string
+  audio?: LastReadingAudio
   savedAt: number
 }
 
@@ -39,6 +52,14 @@ export function createLastReadingHash(run: LeiningRun, initialRef?: RefWithScrol
   return generateUrl(run, initialRef)
 }
 
+function isValidAudio(value: unknown): value is LastReadingAudio {
+  if (!value || typeof value !== 'object') return false
+  const { id, time, length, tokenKey } = value as Partial<LastReadingAudio>
+  return typeof id === 'string' && id.length > 0 && (tokenKey === undefined || typeof tokenKey === 'string') &&
+    typeof time === 'number' && Number.isFinite(time) && time >= 0 &&
+    typeof length === 'number' && Number.isFinite(length) && length > 0
+}
+
 function isValidLastReading(value: unknown, now: number): value is LastReading {
   if (!value || typeof value !== 'object') return false
   const candidate = value as Partial<LastReading>
@@ -49,6 +70,7 @@ function isValidLastReading(value: unknown, now: number): value is LastReading {
     candidate.parshaName.trim().length > 0 &&
     (candidate.aliyahLabel === undefined ||
       typeof candidate.aliyahLabel === 'string') &&
+    (candidate.audio === undefined || isValidAudio(candidate.audio)) &&
     isPlausiblePersistedTimestamp(candidate.savedAt, { now })
   )
 }
@@ -79,6 +101,7 @@ export function saveLastReading(
     hash: input.hash,
     parshaName,
     aliyahLabel: input.aliyahLabel?.trim() || undefined,
+    ...(input.audio && isValidAudio(input.audio) ? { audio: input.audio } : {}),
     savedAt,
   }
   try {
@@ -86,13 +109,25 @@ export function saveLastReading(
     const current = store.read()
     if (current.status === 'unavailable') throw current.error
     requirePersistedJsonMutation(store.write(payload, current.revision))
-    publishNativePractice({ reading: payload })
+    // The Home Screen widget shows the reading, without the recording's position.
+    publishNativePractice({ reading: { ...payload, audio: undefined } })
   } catch (error) {
     throw new LastReadingStorageError(error)
   }
 }
 
+/** The last reading recent enough for the reader to offer resuming it. */
 export function loadEligibleLastReading(
+  storage: Storage | null,
+  now = Date.now(),
+  validateHash: (hash: string) => boolean = isReaderHash
+): LastReading | null {
+  const lastReading = loadLastReading(storage, now, validateHash)
+  return lastReading && now - lastReading.savedAt <= LAST_READING_MAX_AGE_MS ? lastReading : null
+}
+
+/** The last reading for as long as it stays saved. */
+export function loadLastReading(
   storage: Storage | null,
   now = Date.now(),
   validateHash: (hash: string) => boolean = isReaderHash
@@ -113,7 +148,7 @@ export function loadEligibleLastReading(
   }
   if (result.status === 'missing') return null
 
-  if (now - result.value.savedAt > LAST_READING_MAX_AGE_MS) {
+  if (now - result.value.savedAt > LAST_READING_KEPT_MS) {
     discardExpiredLastReading(store, result.revision)
     return null
   }

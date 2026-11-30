@@ -3,8 +3,9 @@ import { page } from 'vitest/browser'
 import { COMPACT_READER_QUERY } from '../adaptive/reader-viewport.ts'
 import { verseStartWordIndex } from '../reading/aliyah-token-sequence.ts'
 import Page from './Page.ts'
-import { applyReaderPageLayout } from './reader-page-layout.ts'
+import { applyReaderPageLayout, setCurrentReadingAliyah, trackReadingAliyahHover } from './reader-page-layout.ts'
 import type { RenderedPageInfo } from '../view-model/scroll-view-model.ts'
+import type { LeiningRun } from '../calendar-model/model-types.ts'
 import beshalachPageJson from '../../text/pages/torah/78.json' with { type: 'json' }
 import haazinuPageJson from '../../text/pages/torah/242.json' with { type: 'json' }
 import haazinuSecondPageJson from '../../text/pages/torah/243.json' with { type: 'json' }
@@ -196,8 +197,10 @@ test('reflows real verses for compact Reading without horizontal clipping', asyn
   expect(
     Math.abs(gutterRect.top - verseStartWord.getBoundingClientRect().top),
   ).toBeLessThanOrEqual(1)
-  expect(gutterRect.right).toBeLessThanOrEqual(bookRect.right - 15)
-  expect(gutterRect.right).toBeGreaterThanOrEqual(bookRect.right - 17)
+  // The pasuk number sits centered in the margin between the text and the edge.
+  const numberRect = required<HTMLElement>('.location-indicator', verseGutter!).getBoundingClientRect()
+  expect(gutterRect.right).toBeCloseTo(bookRect.right, 0)
+  expect(numberRect.left + numberRect.width / 2).toBeCloseTo((gutterRect.left + gutterRect.right) / 2, 0)
   expect(
     Math.max(
       ...requiredAll<HTMLElement>('.word:not([hidden])').map(
@@ -674,6 +677,128 @@ test('switches once at the compact boundary while preserving genuine touch targe
   expect(markerStyle.width).toBe('44px')
   expect(markerStyle.height).toBe('44px')
   expect(markerStyle.pointerEvents).toBe('auto')
+})
+
+test('Reading centers one column and gives aliyah badges rows, with the current aliyah spanned', async () => {
+  await page.viewport(760, 900)
+  const presentation = { layout: 'reading', sides: 'one' } as const
+  const info = renderedPage(37, vayishlachPageJson)
+  const [startLine, middleLine, lastLine, endLine] = info.lines.filter((line, index) => index > 2 && line.verses.length)
+  const firstVerse = (line: typeof startLine) => ({ ...line.verses[0], scroll: 'torah' as const })
+  // Two aliyot start at one pasuk, as on Chol HaMoed Sukkot, and the second gets an end label.
+  const first = { index: 1, start: firstVerse(startLine), end: firstVerse(middleLine) }
+  const repeat = { index: 4, start: firstVerse(startLine), end: firstVerse(lastLine) }
+  startLine.labels = [
+    { kind: 'start', text: 'סוכות חול המועד יום א׳', verse: first.start, aliyah: first, runId: 'test-run' },
+    { kind: 'start', text: 'רביעי', verse: repeat.start, aliyah: repeat, runId: 'test-run' },
+  ]
+  startLine.aliyahStarts = [first, repeat]
+  endLine.labels = [{ kind: 'end', text: 'סוף רביעי', verse: firstVerse(endLine), aliyah: repeat, runId: 'test-run' }]
+  install(`<div class="tikkun-book mod-annotations-on" data-target-id="tikkun-book" data-reader-layout="reading" data-reader-sides="one" dir="rtl" style="height: 760px">
+    <section class="tikkun-page">${Page(info, { presentation })}</section>
+  </div>`)
+  await document.fonts.ready
+  const member = required<HTMLElement>('.tikkun-page')
+  // Layout reads only the run's aliyot, to tell whether the current aliyah overlaps another.
+  const overlappingRun = { aliyot: [first, repeat] } as LeiningRun
+  for (const line of info.lines) line.run = overlappingRun
+  member.tikkunPage = info
+  applyReaderPageLayout(member, presentation)
+
+  const book = required<HTMLElement>('.tikkun-book')
+  const bookStyle = getComputedStyle(book)
+  expect(Number.parseFloat(bookStyle.paddingLeft)).toBeCloseTo(Number.parseFloat(bookStyle.paddingRight), 1)
+  const rows = requiredAll<HTMLElement>('.reader-aliyah-row-space')
+  expect(rows.map((row) => row.classList.contains('mod-end'))).toEqual([false, true])
+  const [startRow, endRow] = rows.map((row) => row.getBoundingClientRect())
+  const [firstBadge, repeatBadge] = requiredAll<HTMLElement>('.aliyah-badge[data-aliyah-index]').map((badge) => badge.getBoundingClientRect())
+  for (const badge of [firstBadge, repeatBadge]) {
+    expect(badge.top).toBeGreaterThanOrEqual(startRow.top - 1)
+    expect(badge.bottom).toBeLessThanOrEqual(startRow.bottom + 1)
+  }
+  // The row reads right to left in reading order.
+  expect(repeatBadge.right).toBeLessThanOrEqual(firstBadge.left + 1)
+  // The title stands for the first aliyah, so its row names that aliyah after the title.
+  const firstMark = required<HTMLElement>('.aliyah-badge[data-aliyah-index="1"] .aliyah-first-mark')
+  expect(firstMark.textContent).toBe('ראשון')
+  expect(firstMark.getBoundingClientRect().width).toBeGreaterThan(0)
+  expect(firstMark.getBoundingClientRect().right).toBeLessThanOrEqual(
+    required<HTMLElement>('.aliyah-badge[data-aliyah-index="1"] .aliyah-label-text').getBoundingClientRect().left)
+  expect(document.querySelector('.aliyah-badge[data-aliyah-index="4"] .aliyah-first-mark')).toBeNull()
+  const endBadge = required<HTMLElement>('.aliyah-badge.mod-end').getBoundingClientRect()
+  expect(endBadge.top).toBeGreaterThanOrEqual(endRow.top - 1)
+  expect(endBadge.bottom).toBeLessThanOrEqual(endRow.bottom + 1)
+  expect(required<HTMLElement>('.reader-aliyah-row-space.mod-end + .word').getBoundingClientRect().top).toBeGreaterThanOrEqual(endRow.bottom)
+
+  // Text before the first aliyah is in the column and not in the reading, so it is dimmed.
+  const outside = required<HTMLElement>('[data-reader-canonical="true"] .word')
+  expect(outside.classList.contains('mod-outside-reading')).toBe(true)
+  expect(getComputedStyle(outside).opacity).toBe('0.4')
+  expect(required<HTMLElement>('.reader-aliyah-row-space + .word').classList.contains('mod-outside-reading')).toBe(false)
+  // The column's number is placed above the column's first line, centered like Match's.
+  const columnNumber = required<HTMLElement>('.tikkun-page-number')
+  expect(columnNumber.style.getPropertyValue('--reading-column-number-top')).not.toBe('')
+  expect(getComputedStyle(columnNumber).position).toBe('absolute')
+
+  setCurrentReadingAliyah(book, { runId: 'test-run', aliyahIndex: 4 })
+  expect(required<HTMLElement>('.aliyah-badge[data-aliyah-index="4"]').classList.contains('is-current')).toBe(true)
+  expect(required<HTMLElement>('.aliyah-badge.mod-end').classList.contains('is-current')).toBe(true)
+  const span = required<HTMLElement>('.reader-aliyah-span').getBoundingClientRect()
+  expect(span.top).toBeCloseTo(startRow.top + startRow.height / 2, 0)
+  expect(span.bottom).toBeCloseTo(endRow.top + endRow.height / 2, 0)
+
+  // Wide windows use the same rows.
+  await page.viewport(1280, 900)
+  applyReaderPageLayout(member, presentation)
+  expect(required<HTMLElement>('.reader-aliyah-row-space').getBoundingClientRect().height).toBeGreaterThan(20)
+  expect(required<HTMLElement>('.reader-aliyah-span').getBoundingClientRect().height).toBeGreaterThan(20)
+
+  // An overlapping aliyah that closes at the next header, with no end row of its own, gets no span.
+  setCurrentReadingAliyah(book, { runId: 'test-run', aliyahIndex: 1 })
+  expect(required<HTMLElement>('.aliyah-badge[data-aliyah-index="1"]').classList.contains('is-current')).toBe(true)
+  expect(document.querySelector('.reader-aliyah-span')).toBeNull()
+  setCurrentReadingAliyah(book, { runId: 'test-run', aliyahIndex: 4 })
+  expect(document.querySelector('.reader-aliyah-span')).not.toBeNull()
+
+  // Resting the pointer on another aliyah's header moves the span to it until the pointer leaves.
+  const hover = new AbortController()
+  trackReadingAliyahHover(book, hover.signal)
+  const spanBottom = () => required<HTMLElement>('.reader-aliyah-span').getBoundingClientRect().bottom
+  const currentBottom = spanBottom()
+  required<HTMLElement>('.aliyah-badge[data-aliyah-index="1"] .aliyah-label-text')
+    .dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' }))
+  expect(requiredAll<HTMLElement>('.reader-aliyah-span')).toHaveLength(1)
+  expect(spanBottom()).toBeLessThan(currentBottom)
+  expect(required<HTMLElement>('.aliyah-badge[data-aliyah-index="4"]').classList.contains('is-current')).toBe(true)
+  book.dispatchEvent(new PointerEvent('pointerleave', { pointerType: 'mouse' }))
+  expect(spanBottom()).toBeCloseTo(currentBottom, 0)
+
+  // The column holds an aliyah with a span of its own, so hovering works while another aliyah is current.
+  setCurrentReadingAliyah(book, { runId: 'test-run', aliyahIndex: 1 })
+  expect(document.querySelector('.reader-aliyah-span')).toBeNull()
+  required<HTMLElement>('.aliyah-badge[data-aliyah-index="4"] .aliyah-label-text')
+    .dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' }))
+  expect(spanBottom()).toBeCloseTo(currentBottom, 0)
+  book.dispatchEvent(new PointerEvent('pointerleave', { pointerType: 'mouse' }))
+  expect(document.querySelector('.reader-aliyah-span')).toBeNull()
+  setCurrentReadingAliyah(book, { runId: 'test-run', aliyahIndex: 4 })
+  hover.abort()
+
+  // An aliyah that ends together with the one overlapping it, as the seventh does with maftir, gets no span.
+  const tail = { index: 'Maftir' as const, start: firstVerse(middleLine), end: repeat.end }
+  const endingTogether = { aliyot: [repeat, tail] } as LeiningRun
+  for (const line of info.lines) line.run = endingTogether
+  applyReaderPageLayout(member, presentation)
+  expect(required<HTMLElement>('.aliyah-badge[data-aliyah-index="4"]').classList.contains('is-current')).toBe(true)
+  expect(document.querySelector('.reader-aliyah-span')).toBeNull()
+
+  // No aliyah in the column has a span now, so hovering a header shows none.
+  const plainHover = new AbortController()
+  trackReadingAliyahHover(book, plainHover.signal)
+  required<HTMLElement>('.aliyah-badge[data-aliyah-index="4"] .aliyah-label-text')
+    .dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' }))
+  expect(document.querySelector('.reader-aliyah-span')).toBeNull()
+  plainHover.abort()
 })
 
 function install(markup: string) {

@@ -2,6 +2,7 @@ import type { LeiningAliyah } from '../calendar-model/model-types.ts'
 import { readingTitle } from '../calendar-model/model-types.ts'
 import { aliyahLabel } from '../calendar-model/aliyah-label.ts'
 import type { RenderedLineInfo } from '../view-model/scroll-view-model.ts'
+import type { AliyahLabel } from '../view-model/aliyah-labeller.ts'
 import type { PassageWordSelection } from '../reading/passage-selection.ts'
 import type { ScrollName } from '../ref.ts'
 import displayRange from '../display-range.ts'
@@ -134,17 +135,18 @@ const aliyahStartVerseRange = (aliyahStarts: LeiningAliyah[]) =>
     .map((aliyah) => verseRangeLabel(aliyah))
     .join(', ')
 
-const renderLabelBadge = (
-  label: string,
-  runId: string | undefined,
-  aliyah: LeiningAliyah | undefined,
-  run: RenderedLineInfo['run'],
-) => `
+const renderLabelBadge = (label: AliyahLabel, run: RenderedLineInfo['run']) => {
+  // An end label names an aliyah without offering its controls.
+  const aliyah = label.kind === 'start' ? label.aliyah : undefined
+  // The reading's title stands for the first aliyah, and Reading names that aliyah after it.
+  const firstAliyahName = aliyah?.index === 1 ? aliyahLabel(1, run) : ''
+  return `
   <span
-    class="aliyah-badge${aliyah?.index ? ' mod-with-audio' : ''}"
+    class="aliyah-badge${aliyah?.index ? ' mod-with-audio' : ''}${label.kind === 'end' ? ' mod-end' : ''}"
     ${aliyah?.index ? `data-aliyah-marker="true"` : ''}
-    ${runId ? `data-run-id="${runId}"` : ''}
+    data-run-id="${label.runId}"
     ${aliyah?.index ? `data-aliyah-index="${aliyah.index}"` : ''}
+    ${label.kind === 'end' && label.aliyah.index ? `data-aliyah-end-index="${label.aliyah.index}"` : ''}
     ${aliyah?.index ? `data-aliyah-start-label="${escapeAttribute(aliyahLabel(aliyah.index, run))}" data-aliyah-start-verse="${escapeAttribute(verseRangeLabel(aliyah))}"` : ''}
   >
     ${
@@ -153,16 +155,19 @@ const renderLabelBadge = (
             type="button"
             class="aliyah-audio-button"
             data-audio-button="true"
-            data-run-id="${runId}"
+            data-run-id="${label.runId}"
             data-aliyah-index="${aliyah.index}"
-            aria-label="Play ${label}"
+            aria-label="Play ${label.text}"
           >${iconMarkup('play')}</button>`
         : ''
     }
-    <span class="aliyah-label-text">${addLabelBreakOpportunities(label)}</span>
-    ${renderAliyahLink(label, run, aliyah)}
+    <span class="aliyah-label-text">${addLabelBreakOpportunities(label.text)}</span>
+    ${firstAliyahName && firstAliyahName !== label.text ? `<span class="aliyah-first-mark">${firstAliyahName}</span>` : ''}
+    ${aliyah ? `<span class="aliyah-range-text">${verseRangeLabel(aliyah)}</span>` : ''}
+    ${renderAliyahLink(label.text, run, aliyah)}
   </span>
 `
+}
 
 const renderAliyahLink = (
   label: string,
@@ -447,11 +452,16 @@ const Line = ({
         <div class="line-content">${textSurfaces}</div>
         ${
           renderVerseGutter
-            ? `<div class="line-gutter mod-verses">
+            ? verses
+                .map(
+                  // Reading gives each pasuk its own row, so each gets its own number.
+                  (verse) => `<div class="line-gutter mod-verses">
                 <span class="location-indicator mod-verses">${displayRange.asVersesRange(
-                  verses,
+                  [verse],
                 )}</span>
-              </div>`
+              </div>`,
+                )
+                .join('')
             : ''
         }
         ${
@@ -459,9 +469,7 @@ const Line = ({
             ? ''
             : `<div class="line-gutter mod-aliyot">
                 <span class="location-indicator mod-aliyot" data-target-id="aliyot-range">${labels
-                  .map((label, idx) =>
-                    renderLabelBadge(label, run?.id, aliyahStarts[idx], run),
-                  )
+                  .map((label) => renderLabelBadge(label, run))
                   .join('')}</span>
               </div>`
         }
@@ -488,9 +496,7 @@ const Line = ({
       </div>
       <div class="line-gutter mod-aliyot">
         <span class="location-indicator mod-aliyot" data-target-id="aliyot-range">${labels
-          .map((label, idx) =>
-            renderLabelBadge(label, run?.id, aliyahStarts[idx], run),
-          )
+          .map((label) => renderLabelBadge(label, run))
           .join('')}</span>
       </div>
     </td>

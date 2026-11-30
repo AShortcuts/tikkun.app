@@ -107,6 +107,37 @@ function visibleWordBounds(line: HTMLElement) {
   return { top, height: bottom - top }
 }
 
+test('keeps the first aliyah current at the top of a short reading until the reader scrolls', async () => {
+  await page.viewport(1440, 1000)
+  savedStorage = new Map(Object.entries(localStorage))
+  localStorage.clear()
+  localStorage.setItem('tikkun.reader-preferences', JSON.stringify({
+    readerTextLayout: 'reading', readerSideMode: 'one', readerShow: 'parsha',
+  }))
+  frame = document.createElement('iframe')
+  frame.title = 'Short reading top'
+  frame.style.cssText = 'display:block;width:390px;height:900px;border:0'
+  frame.src = `/reader/?short-reading=${Date.now()}#/run/2026-11-10:shacharis,main`
+  document.body.append(frame)
+  const target = frame
+  const active = () => target.contentDocument
+    ?.querySelector<HTMLElement>('.aliyah-rail-button.is-active')?.dataset.aliyahIndex
+  const book = () => requiredElement(target.contentDocument!, '.tikkun-book')
+
+  // Rosh Chodesh's second aliyah starts above the middle of the screen.
+  await vi.waitFor(() => expect(active()).toBe('1'), { timeout: 15_000, interval: 50 })
+  expect(book().scrollTop).toBe(0)
+  book().scrollTop = 60
+  await vi.waitFor(() => expect(active()).toBe('2'))
+  book().scrollTop = 0
+  await vi.waitFor(() => expect(active()).toBe('1'))
+
+  // A link to a pasuk of the second aliyah also rests at the top and keeps that aliyah.
+  target.contentWindow!.location.hash = '#/run/2026-11-10:shacharis,main/4-28-3'
+  await vi.waitFor(() => expect(active()).toBe('2'), { timeout: 15_000, interval: 50 })
+  expect(book().scrollTop).toBe(0)
+}, 30_000)
+
 test.each([[1280, true]] as const)('keeps parsha and service aliyot separate at %ipx (Israel: %s)', async (width, israel) => {
   await page.viewport(1440, 1000)
   savedStorage = new Map(Object.entries(localStorage))

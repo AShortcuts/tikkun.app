@@ -86,6 +86,22 @@ describe('resolveReaderProgressPresentation', () => {
 
     expect(result).toMatchObject({ kind: 'ready', percent: expected })
   })
+
+  test('measures an aliyah with a labelled end to that end', () => {
+    // Rosh Chodesh: the second aliyah starts inside the first, which ends later at its own label.
+    const first = { ...anchor('first', 0), endPosition: 400 }
+    const second = anchor('second', 200)
+    const last = { ...anchor('last', 600, { last: true }), endPosition: 800 }
+    const source = sourceFor([first, second, last])
+
+    expect(resolve(source, { viewportPosition: 300, rangeCurrent: first })).toMatchObject({ percent: 75 })
+    expect(resolve(source, { viewportPosition: 300 })).toMatchObject({ label: 'second', percent: 25 })
+    // Text past the last aliyah's end does not count toward it.
+    expect(resolve(source, { viewportPosition: 900, scrollHeight: 2_000 })).toMatchObject({ label: 'last', percent: 100 })
+    // An aliyah sharing another's start line carries its own end.
+    const sharing = { ...first, id: 'sharing', label: 'sharing', endPosition: 500 }
+    expect(resolve(source, { viewportPosition: 250, rangeCurrent: sharing })).toMatchObject({ label: 'sharing', percent: 50 })
+  })
 })
 
 function resolve(

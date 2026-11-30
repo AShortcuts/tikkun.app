@@ -20,7 +20,7 @@ import {
   range,
   toISODateString,
 } from '../calendar-model/utils.ts'
-import { AliyahLabeller } from './aliyah-labeller.ts'
+import { AliyahLabeller, type AliyahLabel } from './aliyah-labeller.ts'
 import { verseEndLocation } from '../reading/verse-end-location.ts'
 import type { PlaybackAliyahIndex } from '../reading/aliyah-dom-target.ts'
 import type { PassageWordSelection } from '../reading/passage-selection.ts'
@@ -164,7 +164,7 @@ export interface RenderedLineInfo {
    * It can also include the end of an עלייה if no other עלייה begins.
    * This is computed dynamically based on the current leining.
    */
-  labels: string[]
+  labels: AliyahLabel[]
   /** The עליות that begin in this line. */
   aliyahStarts: LeiningAliyah[]
   /**

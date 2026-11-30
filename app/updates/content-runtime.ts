@@ -78,11 +78,6 @@ export async function refreshPublishedContent({ session, store, builtIn, origin,
     return 'current'
   }
   const catalog = parsePublishedCatalog(JSON.parse(text))
-  // Cues for different Torah text would highlight the wrong words; that needs an app update.
-  if (catalog.textLayout !== builtIn.textLayout) {
-    console.warn('Website recordings and cues were made for different Torah text; keeping this app copy until an app update')
-    return 'unpublished'
-  }
 
   const held = await session.heldFiles()
   const needed = storedCueFiles(catalog, builtIn).filter((name) => !held.has(name))

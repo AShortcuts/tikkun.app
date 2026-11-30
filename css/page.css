@@ -387,6 +387,12 @@ html[data-reader-reduced-motion='on'] .word {
   user-select: none;
 }
 
+/* Reading shows whole Torah columns. Text that a dated reading's aliyot do not
+   cover stays in place, dimmed. */
+.tikkun-book[data-reader-layout='reading'] :is(.word, .line-gutter.mod-verses).mod-outside-reading {
+  opacity: 0.4;
+}
+
 .word.is-active-word {
   outline: none;
   z-index: auto;
@@ -549,6 +555,14 @@ html[data-reader-theme='dark'] .word[data-recording-issue] {
   display: inline-block;
 }
 
+/* A blank Torah row has no words, so on its own it is only as tall as the
+   justification spacer above, half the height of a written row. */
+.tikkun-book[data-reader-layout='match']
+  .column:only-child
+  > .fragment:only-child:empty::before {
+  content: '\00a0';
+}
+
 .tikkun-book[data-reader-layout='match'] .line {
   line-height: var(--match-line-height);
 }
@@ -646,6 +660,17 @@ html[data-reader-side-order='torah-right']
 .tikkun-book[data-reader-layout='match']
   .line-gutter.mod-aliyot:has(.location-indicator.mod-aliyot:empty) {
   display: none;
+}
+
+/* A label taller than its Torah row hangs beside the rows below it, so every
+   row keeps its height. The reader moves a label down where it would meet the
+   one above. */
+.tikkun-book[data-reader-layout='match'] .line-gutter.mod-aliyot {
+  align-self: start;
+  height: 0;
+  min-height: 0;
+  overflow: visible;
+  translate: 0 var(--match-aliyah-label-shift, 0px);
 }
 
 @media screen and (min-width: 551px) {
@@ -883,8 +908,52 @@ html[data-reader-side-order='torah-right']
   border-bottom: 0;
 }
 
+/* Reading runs its columns together with no gap between them. As in Match, a
+   column's number sits centered above the column and shows on hover or press.
+   The reader places it in the space above the column's first line. */
 .tikkun-book[data-reader-layout='reading'] .tikkun-page-number {
-  display: none !important;
+  position: absolute;
+  top: var(--reading-column-number-top, 0);
+  left: calc(50% - 2.5rem);
+  width: 5rem;
+  height: auto;
+  margin-block: 0;
+  font-size: 0.95rem;
+}
+
+/* Its hover area stays inside that space, clear of the words above and below. */
+.tikkun-book[data-reader-layout='reading'] .tikkun-page .tikkun-page-number::before {
+  width: 100%;
+  height: 1.5em;
+}
+
+/* The first column's number is Match's size and sits at the top of the space
+   above the first line, just under the aliyah bar, so it can be reached while
+   the bar shows. The hover area fills the rest of that space. */
+.tikkun-book[data-reader-layout='reading'] .tikkun-page:first-child .tikkun-page-number {
+  --reading-column-number-strip-top: var(--reading-column-number-clearance, 0px);
+  --reading-column-number-strip-bottom: var(--reading-column-content-top, var(--reader-top-gap));
+  --reading-column-number-inset: 0.4rem;
+  top: calc(var(--reading-column-number-strip-top) + var(--reading-column-number-inset));
+  transform: none;
+  /* Match sizes its number at 1.15 times its text, which this variable holds at every width. */
+  font-size: calc(1.15 * var(--match-line-height));
+  margin-block: 0;
+}
+
+.tikkun-book[data-reader-layout='reading'] .tikkun-page:first-child .tikkun-page-number::before,
+.tikkun-book[data-reader-layout='reading'][data-reader-excerpt] .tikkun-page:first-child .tikkun-page-number::before {
+  top: calc(-1 * var(--reading-column-number-inset));
+  width: 10rem;
+  height: calc(var(--reading-column-number-strip-bottom) - var(--reading-column-number-strip-top));
+  transform: translateX(-50%);
+}
+
+/* Two Sided Reading positions the number from its column, which starts under
+   the space. Its headings keep the aliyah bar above the space. */
+.tikkun-book[data-reader-layout='reading'][data-reader-sides='two'] .tikkun-page:first-child .tikkun-page-number {
+  --reading-column-number-strip-top: calc(-1 * var(--reader-top-gap));
+  --reading-column-number-strip-bottom: 0px;
 }
 
 .tikkun-book[data-reader-layout='reading'] .line-gutter.mod-aliyot {
@@ -968,14 +1037,32 @@ html[data-reader-side-order='torah-right']
   right: calc(var(--reading-aliyah-gutter-right) + var(--reading-aliyah-rail-width));
   left: auto;
   display: flex !important;
+  /* Centered in its slot, clear of the text on one side and the aliyah rail on the other. */
+  justify-content: center;
   direction: ltr;
   width: var(--reading-verse-rail-width);
+  padding-left: 0;
+}
+
+.tikkun-book[data-reader-layout='reading'][data-reader-sides='one']
+  .mod-reading-line
+  .location-indicator.mod-verses {
+  /* The reader scales a number wider than its slot; this also replaces Match's narrow-screen nudge. */
+  transform: scale(var(--reading-verse-label-fit, 1));
 }
 
 .tikkun-book[data-reader-layout='reading'] .reader-pasuk-break {
   display: block;
   content: '';
   margin-block-end: 0.58em;
+}
+
+/* The reader places these for aliyah rows; only One Side Reading wider than a
+   phone shows them. */
+.reader-aliyah-row-space,
+.reader-aliyah-span,
+.aliyah-range-text {
+  display: none;
 }
 
 .tikkun-book[data-reader-layout='reading'] .word {
@@ -1115,6 +1202,24 @@ html[data-verse-numbers='off']
   visibility: hidden;
 }
 
+/* Phones keep equal margins, sized to the verse rail, so each pasuk number
+   sits midway between the edge and the text. */
+@media screen and (max-width: 550px) {
+  .tikkun-book[data-reader-layout='reading'][data-reader-sides='one'],
+  .tikkun-book[data-reader-layout='reading'][data-reader-sides='one'] .tikkun-page {
+    --reading-verse-rail-width: 2.6rem;
+  }
+
+  .tikkun-book[data-reader-layout='reading'][data-reader-sides='one'] {
+    --reading-text-inset: max(
+      0.75rem,
+      calc(var(--reading-verse-rail-width) + var(--reading-aliyah-rail-width))
+    );
+    --reading-aliyah-gutter-right: 0px;
+    padding-inline: var(--reading-text-inset);
+  }
+}
+
 /* Reading can use the freed space; Match keeps its physical Torah rows. */
 @media screen and (max-width: 550px), screen and (max-height: 550px) {
   html[data-verse-numbers='off'] .tikkun-book[data-reader-layout='reading'],
@@ -1175,7 +1280,8 @@ html[data-verse-numbers='off']
   }
 
   html:not([data-reader-isolated='true'][data-reader-phone='true']) .tikkun-book[data-reader-layout='reading']
-    .aliyah-badge.mod-with-audio {
+    .aliyah-badge:is(.mod-with-audio, .mod-end) {
+    /* An end label lines up with the labels that have a play button. */
     padding-left: 2.1rem;
   }
 
@@ -1198,6 +1304,293 @@ html[data-verse-numbers='off']
   html:not([data-reader-isolated='true'][data-reader-phone='true']) .tikkun-book[data-reader-layout='reading'][data-reader-sides='two']
     .line-gutter.mod-verses {
     right: var(--reading-aliyah-rail-width);
+  }
+
+  /* The rail's play button stands clear of the pasuk number beside it. */
+  html:not([data-reader-isolated='true'][data-reader-phone='true']) .tikkun-book[data-reader-layout='reading'][data-reader-sides='two']
+    .aliyah-badge:is(.mod-with-audio, .mod-end) {
+    padding-left: 2.5rem;
+  }
+
+  html:not([data-reader-isolated='true'][data-reader-phone='true']) .tikkun-book[data-reader-layout='reading'][data-reader-sides='two']
+    .aliyah-badge .aliyah-audio-button {
+    left: 0.4rem;
+  }
+
+  /* The first aliyah's name takes its own line under the title. */
+  html:not([data-reader-isolated='true'][data-reader-phone='true']) .tikkun-book[data-reader-layout='reading'][data-reader-sides='two']
+    .line-gutter.mod-aliyot .aliyah-badge {
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+  }
+}
+
+/* One Side Reading centers a single column with equal margins on anything
+   wider than a phone. Aliyah badges take rows in the text: a start row above
+   an aliyah's first pasuk, shared by aliyot that start together, and an end
+   row under the last pasuk of an aliyah that the next start does not close. */
+@media screen and (min-width: 551px) {
+  .tikkun-book[data-reader-layout='reading'][data-reader-sides='one'],
+  .tikkun-book[data-reader-layout='reading'][data-reader-sides='one'] .tikkun-page {
+    --reading-verse-rail-width: 2.6rem;
+  }
+
+  html:not([data-reader-isolated='true'][data-reader-phone='true'])
+    .tikkun-book[data-reader-layout='reading'][data-reader-sides='one'] {
+    --reading-aliyah-rail-width: 0px;
+  }
+
+  .tikkun-book[data-reader-layout='reading'][data-reader-sides='one'] {
+    /* Room outside the pasuk numbers for the current aliyah's span. */
+    --reading-aliyah-span-room: 0.5rem;
+    /* 36rem up to a 1040px window, then growing to the width wide windows had
+       before. A larger Reading text size widens it to keep the words per line. */
+    --reading-column-measure: calc(
+      clamp(36rem, 36rem + (100vw - 65rem) * 0.475, 54rem) * var(--reading-font-scale, 1)
+    );
+    /* Padding percentages include the scrollbars, which the reader measures. */
+    --reading-text-inset: max(
+      0.75rem,
+      calc(var(--reading-verse-rail-width) + var(--reading-aliyah-span-room)),
+      calc(
+        (100% - var(--reading-scrollbar-inline-size, 0px) - var(--reading-column-measure)) / 2
+      )
+    );
+    /* The same inset for positioned children, whose percentages leave them out. */
+    --reading-aliyah-gutter-right: calc(
+      max(
+          0.75rem,
+          calc(var(--reading-verse-rail-width) + var(--reading-aliyah-span-room)),
+          calc((100% - var(--reading-column-measure)) / 2)
+        ) - var(--reading-verse-rail-width)
+    );
+    /* A scrollbar on one side alone would push the column off center. */
+    scrollbar-gutter: stable both-edges;
+  }
+
+  html:not([data-reader-isolated='true'][data-reader-phone='true'])
+    .tikkun-book[data-reader-layout='reading'][data-reader-sides='one']
+    .reader-aliyah-row-space {
+    display: block;
+    height: 1.75rem;
+    margin-block: 1.5rem 0.2rem;
+  }
+
+  html:not([data-reader-isolated='true'][data-reader-phone='true'])
+    .tikkun-book[data-reader-layout='reading'][data-reader-sides='one']
+    .reader-aliyah-row-space
+    + .reader-aliyah-row-space {
+    margin-block-start: 0.3rem;
+  }
+
+  /* An end row belongs to the pasuk above it. */
+  html:not([data-reader-isolated='true'][data-reader-phone='true'])
+    .tikkun-book[data-reader-layout='reading'][data-reader-sides='one']
+    .reader-aliyah-row-space.mod-end {
+    height: 1.5rem;
+    margin-block: 0.35rem 0.9rem;
+  }
+
+  html:not([data-reader-isolated='true'][data-reader-phone='true'])
+    .tikkun-book[data-reader-layout='reading'][data-reader-sides='one']
+    .line-gutter.mod-aliyot
+    .aliyah-badge {
+    right: calc(
+      var(--reading-aliyah-gutter-right) + var(--reading-verse-rail-width) +
+        var(--reading-aliyah-row-offset, 0px)
+    );
+    left: calc(var(--reading-aliyah-gutter-right) + var(--reading-verse-rail-width));
+    width: auto;
+    max-width: none;
+    gap: 0.55rem;
+    padding-inline: 0;
+    font-size: 1.05rem;
+    direction: rtl;
+  }
+
+  html:not([data-reader-isolated='true'][data-reader-phone='true'])
+    .tikkun-book[data-reader-layout='reading'][data-reader-sides='one']
+    .line-gutter.mod-aliyot
+    .aliyah-badge.mod-with-audio {
+    padding-left: 0;
+    padding-right: 2.45rem;
+  }
+
+  html:not([data-reader-isolated='true'][data-reader-phone='true'])
+    .tikkun-book[data-reader-layout='reading'][data-reader-sides='one']
+    .line-gutter.mod-aliyot
+    .aliyah-badge::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: currentColor;
+    opacity: 0.22;
+  }
+
+  /* Every badge but the last in a shared row is only as wide as its content. */
+  html:not([data-reader-isolated='true'][data-reader-phone='true'])
+    .tikkun-book[data-reader-layout='reading'][data-reader-sides='one']
+    .line-gutter.mod-aliyot
+    .aliyah-badge.mod-row-lead {
+    left: auto;
+    width: max-content;
+    padding-left: 1.1rem;
+  }
+
+  html:not([data-reader-isolated='true'][data-reader-phone='true'])
+    .tikkun-book[data-reader-layout='reading'][data-reader-sides='one']
+    .line-gutter.mod-aliyot
+    .aliyah-badge.mod-row-lead::after,
+  html:not([data-reader-isolated='true'][data-reader-phone='true'])
+    .tikkun-book[data-reader-layout='reading'][data-reader-sides='one']
+    .line-gutter.mod-aliyot
+    .aliyah-badge.mod-inside-previous:not(.is-current)::after {
+    content: none;
+  }
+
+  html:not([data-reader-isolated='true'][data-reader-phone='true'])
+    .tikkun-book[data-reader-layout='reading'][data-reader-sides='one']
+    .line-gutter.mod-aliyot
+    .aliyah-badge.mod-shares-row
+    .aliyah-range-text {
+    display: block;
+    flex: none;
+    font-size: 0.85rem;
+    opacity: 0.6;
+    white-space: nowrap;
+  }
+
+  /* The title stands for the first aliyah, so its row names that aliyah after the title. */
+  html:not([data-reader-isolated='true'][data-reader-phone='true'])
+    .tikkun-book[data-reader-layout='reading'][data-reader-sides='one']
+    .line-gutter.mod-aliyot
+    .aliyah-badge
+    .aliyah-first-mark {
+    display: block;
+    flex: none;
+    margin-block-start: 0;
+    line-height: 1.1;
+    white-space: nowrap;
+  }
+
+  html:not([data-reader-isolated='true'][data-reader-phone='true'])
+    .tikkun-book[data-reader-layout='reading'][data-reader-sides='one']
+    .line-gutter.mod-aliyot
+    .aliyah-badge
+    .aliyah-first-mark::before {
+    content: '•';
+    padding-inline-end: 0.55rem;
+    font-weight: 400;
+    opacity: 0.6;
+  }
+
+  html:not([data-reader-isolated='true'][data-reader-phone='true'])
+    .tikkun-book[data-reader-layout='reading'][data-reader-sides='one']
+    .line-gutter.mod-aliyot
+    .aliyah-badge.mod-end {
+    /* As tall as its row, which is shorter than a start row. */
+    min-height: 1.5rem;
+  }
+
+  html:not([data-reader-isolated='true'][data-reader-phone='true'])
+    .tikkun-book[data-reader-layout='reading'][data-reader-sides='one']
+    .line-gutter.mod-aliyot
+    .aliyah-badge.mod-end
+    .aliyah-label-text {
+    opacity: 0.8;
+  }
+
+  /* The aliyah the reader is in. */
+  html:not([data-reader-isolated='true'][data-reader-phone='true'])
+    .tikkun-book[data-reader-layout='reading'][data-reader-sides='one']
+    .line-gutter.mod-aliyot
+    .aliyah-badge.is-current
+    :is(.aliyah-label-text, .aliyah-first-mark) {
+    color: hsl(206, 100%, 49%);
+    font-weight: 650;
+    opacity: 1;
+  }
+
+  html:not([data-reader-isolated='true'][data-reader-phone='true'])
+    .tikkun-book[data-reader-layout='reading'][data-reader-sides='one']
+    .line-gutter.mod-aliyot
+    .aliyah-badge.is-current::after {
+    height: 2px;
+    background: hsl(206, 100%, 49%);
+    opacity: 0.75;
+  }
+
+  html:not([data-reader-isolated='true'][data-reader-phone='true'])
+    .tikkun-book[data-reader-layout='reading'][data-reader-sides='one']
+    .reader-aliyah-span {
+    position: absolute;
+    right: calc(var(--reading-aliyah-gutter-right) - var(--reading-aliyah-span-room));
+    display: block;
+    box-sizing: border-box;
+    width: var(--reading-aliyah-span-room);
+    border: 2px solid hsl(206, 100%, 49%);
+    border-left: 0;
+    border-radius: 0 6px 6px 0;
+    opacity: 0.85;
+    pointer-events: none;
+  }
+
+  html:not([data-reader-isolated='true'][data-reader-phone='true'])
+    .tikkun-book[data-reader-layout='reading'][data-reader-sides='one']
+    .line-gutter.mod-aliyot
+    .aliyah-badge
+    .aliyah-audio-button {
+    right: 0;
+    left: auto;
+  }
+
+  html:not([data-reader-isolated='true'][data-reader-phone='true'])
+    .tikkun-book[data-reader-layout='reading'][data-reader-sides='one']
+    .line-gutter.mod-aliyot
+    .aliyah-badge
+    .aliyah-label-text {
+    flex: none;
+    white-space: nowrap;
+  }
+
+  html:not([data-reader-isolated='true'][data-reader-phone='true'])
+    .tikkun-book[data-reader-layout='reading'][data-reader-sides='one']
+    .line-gutter.mod-aliyot
+    .aliyah-badge
+    .aliyah-link {
+    position: static;
+    flex: none;
+    transform: none;
+  }
+
+  html:not([data-reader-isolated='true'][data-reader-phone='true'])
+    .tikkun-book[data-reader-layout='reading'][data-reader-sides='one']
+    .line-gutter.mod-aliyot
+    .aliyah-badge
+    .aliyah-link:active {
+    transform: scale(var(--reader-control-press-scale));
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html:not([data-reader-isolated='true'][data-reader-phone='true'])
+    .tikkun-book[data-reader-layout='reading'][data-reader-sides='one']
+    .line-gutter.mod-aliyot
+    .aliyah-badge
+      .aliyah-link:active {
+      transform: none;
+    }
+  }
+}
+
+@media screen and (min-width: 551px) and (max-width: 660px) {
+  /* A narrow column has no room for the pasuk ranges beside the named first aliyah. */
+  html:not([data-reader-isolated='true'][data-reader-phone='true'])
+    .tikkun-book[data-reader-layout='reading'][data-reader-sides='one']
+    .line-gutter.mod-aliyot:has(.aliyah-badge.mod-shares-row .aliyah-first-mark)
+    .aliyah-badge.mod-shares-row
+    .aliyah-range-text {
+    display: none;
   }
 }
 
@@ -1296,6 +1689,15 @@ html[data-verse-numbers='off']
   hyphens: manual;
   overflow-wrap: normal;
   word-break: normal;
+}
+
+/* The reading's title stands for the first aliyah, whose name sits on a line
+   of its own under the title. One Side Reading puts it after the title instead. */
+.aliyah-first-mark {
+  display: block;
+  margin-block-start: 0.15em;
+  line-height: 1.1;
+  text-align: left;
 }
 
 .aliyah-link {

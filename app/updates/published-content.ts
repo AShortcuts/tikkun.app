@@ -15,9 +15,6 @@ const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 
 export interface PublishedCatalog {
   schema: typeof PUBLISHED_CONTENT_SCHEMA
-  // Fingerprint of the Torah word positions that cues point at. Apps accept only
-  // catalogs made for the text they ship; adding recordings never changes it.
-  textLayout: string
   narrators: AudioNarrator[]
   recordings: ParshaAudioRecording[]
   // Cue file path to the SHA-256 digest of its published bytes.
@@ -28,7 +25,6 @@ export interface PublishedCatalog {
 // files and recognize when the website already matches them.
 export interface BuiltInContent {
   digest: string
-  textLayout: string
   cues: Record<string, string>
 }
 
@@ -43,9 +39,9 @@ export function publishedCueFileName(digest: string) {
 
 export function parseBuiltInContent(value: unknown): BuiltInContent | null {
   if (value === undefined || value === null) return null
-  if (!object(value) || !isContentDigest(value.digest) || !isContentDigest(value.textLayout) || !object(value.cues) ||
+  if (!object(value) || !isContentDigest(value.digest) || !object(value.cues) ||
       !Object.values(value.cues).every(isContentDigest)) throw new Error('Invalid built-in content summary')
-  return { digest: value.digest, textLayout: value.textLayout, cues: value.cues as Record<string, string> }
+  return { digest: value.digest, cues: value.cues as Record<string, string> }
 }
 
 function assert(condition: unknown, message: string): asserts condition {
@@ -93,7 +89,6 @@ function parseRecording(raw: unknown): ParshaAudioRecording {
 
 export function parsePublishedCatalog(value: unknown): PublishedCatalog {
   assert(object(value) && value.schema === PUBLISHED_CONTENT_SCHEMA, 'schema')
-  assert(isContentDigest(value.textLayout), 'text layout')
   assert(Array.isArray(value.narrators) && value.narrators.length > 0 && value.narrators.length <= 100, 'narrators')
   assert(Array.isArray(value.recordings) && value.recordings.length <= 5000 && object(value.cues), 'collections')
   const narrators = value.narrators.map(parseNarrator)
@@ -115,5 +110,5 @@ export function parsePublishedCatalog(value: unknown): PublishedCatalog {
     assert(cuePaths.has(path) && isContentDigest(digest), `cue file ${path}`)
     cues[path] = digest
   }
-  return { schema: PUBLISHED_CONTENT_SCHEMA, textLayout: value.textLayout, narrators, recordings, cues }
+  return { schema: PUBLISHED_CONTENT_SCHEMA, narrators, recordings, cues }
 }

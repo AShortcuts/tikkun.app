@@ -74,6 +74,7 @@
   }
 
   .aliyah-label-text,
+  .aliyah-first-mark,
   .aliyah-start-popup-value,
   .aliyah-start-marker-capsule {
     font-family: var(--hebrew-ui-font-family);

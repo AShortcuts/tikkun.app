@@ -75,7 +75,15 @@ export async function createIsolatedAliyahViewModel(
         run,
         aliyot: [aliyah],
         aliyahStarts: beginsAliyah ? [aliyah] : [],
-        labels: beginsAliyah ? [aliyahName(aliyah.index, run, { title: base.displayTitleForRun(run) })] : [],
+        labels: beginsAliyah
+          ? [{
+              kind: 'start' as const,
+              text: aliyahName(aliyah.index, run, { title: base.displayTitleForRun(run) }),
+              verse: aliyah.start,
+              aliyah,
+              runId: run.id,
+            }]
+          : [],
       }
     }),
   }))

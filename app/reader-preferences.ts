@@ -64,6 +64,7 @@ export interface ReaderPreferences {
   autoScrollWithPlayback: boolean
   focalPointMode: ReaderFocalPointMode
   disableShiftNekudotHide: boolean
+  tapTogglesNekudot: boolean
   themeMode: ThemeMode
   customBackgroundColor: string
   customTextColor: string
@@ -98,6 +99,7 @@ export const defaultReaderPreferences: ReaderPreferences = {
   autoScrollWithPlayback: true,
   focalPointMode: 'browser',
   disableShiftNekudotHide: false,
+  tapTogglesNekudot: false,
   themeMode: 'automatic',
   customBackgroundColor: defaultCustomThemeColors.background,
   customTextColor: defaultCustomThemeColors.text,
@@ -270,6 +272,10 @@ function normalizeReaderPreferences(
       typeof candidate.disableShiftNekudotHide === 'boolean'
         ? candidate.disableShiftNekudotHide
         : defaults.disableShiftNekudotHide,
+    tapTogglesNekudot:
+      typeof candidate.tapTogglesNekudot === 'boolean'
+        ? candidate.tapTogglesNekudot
+        : defaults.tapTogglesNekudot,
     themeMode: isThemeMode(candidate.themeMode)
       ? candidate.themeMode
       : defaults.themeMode,

@@ -370,3 +370,28 @@ test('pasuk numbers print beside the line where each pasuk starts and can be tur
   await vi.waitFor(() => expect(shownNumbers()).toHaveLength(0))
   expect(JSON.parse(localStorage.getItem('tikkun.print-preferences')!)).toEqual({ replaceDivineNames: true, verseNumbers: false })
 })
+
+test('Cmd or Ctrl+P inside Print presses Print…', async () => {
+  frame = document.createElement('iframe')
+  frame.style.cssText = 'width:1280px;height:900px'
+  frame.src = '/prototypes/print/'
+  document.body.append(frame)
+  await vi.waitFor(() => expect(frame?.contentDocument?.querySelector('.preview-region[aria-busy="false"]')).not.toBeNull(), { timeout: 15000 })
+  const doc = frame.contentDocument!
+  const view = frame.contentWindow!
+  await vi.waitFor(() => expect(required<HTMLButtonElement>(doc, '.dialog-footer .primary').disabled).toBe(false))
+  const prepared = required<HTMLIFrameElement>(doc, '.document-wrap iframe')
+  const printed = vi.spyOn(view, 'print').mockImplementation(() => {})
+  for (const modifier of [{ metaKey: true }, { ctrlKey: true }]) {
+    const shortcut = new KeyboardEvent('keydown', { key: 'p', ...modifier, bubbles: true, cancelable: true })
+    // Pressed with focus inside the dialog, as a keyboard user would.
+    required<HTMLButtonElement>(doc, '[aria-label="Close print dialog"]').dispatchEvent(shortcut)
+    expect(shortcut.defaultPrevented).toBe(true)
+  }
+  expect(printed).toHaveBeenCalledTimes(2)
+  // The same shortcut pressed while the preview frame has focus.
+  prepared.contentWindow!.dispatchEvent(new KeyboardEvent('keydown', { key: 'P', metaKey: true, bubbles: true, cancelable: true }))
+  await vi.waitFor(() => expect(printed).toHaveBeenCalledTimes(3))
+  expect(required(doc, '.dialog-footer .primary').getAttribute('title')).toMatch(/^Print \((⌘P|Ctrl\+P)\)$/)
+  printed.mockRestore()
+})

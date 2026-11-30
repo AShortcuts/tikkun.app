@@ -1,7 +1,7 @@
 import { expect, test, vi } from 'vitest'
 import { ContentSession } from './content-session.ts'
 import { createActiveContent, refreshPublishedContent } from './content-runtime.ts'
-import { cue, cuePath, memoryStore, publish, recording, textWith } from './published-content.fixture.ts'
+import { cue, cuePath, memoryStore, publish, recording } from './published-content.fixture.ts'
 
 const origin = 'https://tikkunreader.com'
 const app = publish([recording(1)], { [cuePath(1)]: cue(1) })
@@ -73,22 +73,23 @@ test('a cue file that does not match its fingerprint stops the update before any
   expect(session.pending).toBe(false)
 })
 
-test('an unpublished site or cues made for different Torah text leave the app copy alone', async () => {
-  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+test('an unpublished site leaves the app copy alone', async () => {
   const { store, session } = await launch()
   const page = vi.fn(async () => new Response('<!doctype html>', { headers: { 'content-type': 'text/html' } }))
   const missing = vi.fn(async () => new Response('Not found', { status: 404 }))
   for (const fetcher of [page, missing]) {
     expect(await refreshPublishedContent({ session, store, builtIn: app.builtIn, origin, fetcher })).toBe('unpublished')
   }
-  const otherText = publish([recording(1), recording(2)], { [cuePath(2)]: cue(2) },
-    textWith({ text: [['\u05d1\u05e8\u05d0\u05e9\u05d9\u05ea']] }))
-  const fetcher = website(otherText)
-  expect(await refreshPublishedContent({ session, store, builtIn: app.builtIn, origin, fetcher })).toBe('unpublished')
-  expect(fetcher).toHaveBeenCalledTimes(1)
   expect(session.pending).toBe(false)
-  expect(warn).toHaveBeenCalledWith(expect.stringContaining('different Torah text'))
-  warn.mockRestore()
+})
+
+test('recordings published after a Torah text correction still reach the app', async () => {
+  const published = publish([recording(1), recording(2)], { [cuePath(1)]: cue(1), [cuePath(2)]: cue(2) })
+  const catalog = JSON.stringify({ ...JSON.parse(published.files.get('latest.json')!), textLayout: 'f'.repeat(64) })
+  const { store, session } = await launch()
+  const fetcher = website(published, { 'latest.json': catalog })
+  expect(await refreshPublishedContent({ session, store, builtIn: app.builtIn, origin, fetcher })).toBe('ready')
+  expect(session.pending).toBe(true)
 })
 
 test('when the website goes back to the copy in use, a staged update is dropped', async () => {

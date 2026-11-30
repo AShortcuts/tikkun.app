@@ -8,6 +8,18 @@ import type {
 } from '../calendar-model/model-types.ts'
 import { findLastIndex } from '../calendar-model/utils.ts'
 
+/** A label shown beside the text where an עלייה starts, or just after one ends. */
+export interface AliyahLabel {
+  kind: 'start' | 'end'
+  text: string
+  /** The פסוק the label sits at. An end label sits at the פסוק after the עלייה's last. */
+  verse: Ref
+  /** The עלייה that starts here, or that has just ended. */
+  aliyah: LeiningAliyah
+  /** The run that עלייה belongs to. */
+  runId: string
+}
+
 export class AliyahLabeller {
   constructor(
     private readonly titleForRun: (run: LeiningRun) => string = (run) =>
@@ -36,14 +48,14 @@ export class AliyahLabeller {
    *    In that case, we may still want to label the end of the last עלליה from the previous line.
    * @param verses The פסוקים that begin in this line, if any.
    */
-  getLabelsForLine(run: LeiningRun | undefined, verses: Ref[]): string[] {
+  getLabelsForLine(run: LeiningRun | undefined, verses: Ref[]): AliyahLabel[] {
     if (run && run !== this.previousRun) {
       this.previousEndIndex = -1
     }
 
     if (!verses.length) return []
     if (!run && this.previousEndIndex < 0) return []
-    const labels: string[] = []
+    const labels: AliyahLabel[] = []
 
     // TODO(haftara): Decide how to label skips
     for (const v of verses) {
@@ -52,21 +64,28 @@ export class AliyahLabeller {
         run?.aliyot.filter((a) => a.index && refEquals(a.start, v)) ?? []
       labels.push(
         ...starts
-          .map((a) =>
-            aliyahName(a.index, run!, { title: this.titleForRun(run!) })
-          )
-          .filter((x) => x)
+          .map((a): AliyahLabel => ({
+            kind: 'start',
+            text: aliyahName(a.index, run!, { title: this.titleForRun(run!) }),
+            verse: v,
+            aliyah: a,
+            runId: run!.id,
+          }))
+          .filter((label) => label.text)
       )
 
       if (this.previousEndIndex >= 0) {
-        const previousEndLabel = `סוף ${aliyahName(
-          this.previousRun!.aliyot[this.previousEndIndex].index,
-          this.previousRun!,
-          {
+        const ended = this.previousRun!.aliyot[this.previousEndIndex]
+        const previousEndLabel: AliyahLabel = {
+          kind: 'end',
+          text: `סוף ${aliyahName(ended.index, this.previousRun!, {
             isEnd: true,
             title: this.titleForRun(this.previousRun!),
-          }
-        )}`
+          })}`,
+          verse: v,
+          aliyah: ended,
+          runId: this.previousRun!.id,
+        }
 
         // If there is no label here, and the previous פסוק ended an עלייה,
         // add its label here.

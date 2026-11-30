@@ -92,3 +92,24 @@ test('published playback uses the verified local file without rewriting catalog 
   }))
   expect(session.segments[0].recording.playSrc).toBe('https://tikkunreader.com/audio/first.m4a')
 })
+
+test('a seek reports its target immediately and ignores stale positions until the bridge answers', async () => {
+  const { controller, session, bridge, emit, callbacks } = harness()
+  const time = vi.fn()
+  controller.on('time-updated', time)
+  await controller.loadSession(session)
+  const stale = await emit({ currentTime: 3, paused: false })
+  let answer!: (state: NativePlaybackState) => void
+  vi.mocked(bridge.seek).mockImplementationOnce(() => new Promise((resolve) => { answer = resolve }))
+  controller.seek(9)
+  expect(controller.currentTime).toBe(9)
+  expect(time).toHaveBeenLastCalledWith({ currentTime: 9 })
+  await Promise.resolve()
+  // A periodic tick from before the native seek landed must not move the highlight back.
+  callbacks.get('stateChanged')?.({ ...stale, revision: stale.revision + 1, currentTime: 3.2 })
+  expect(controller.currentTime).toBe(9)
+  answer({ ...stale, revision: stale.revision + 2, currentTime: 9, phase: 'loading' })
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  callbacks.get('stateChanged')?.({ ...stale, revision: stale.revision + 3, currentTime: 9.4 })
+  expect(controller.currentTime).toBe(9.4)
+})

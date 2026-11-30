@@ -32,6 +32,8 @@ export interface ReaderSearchActionHost {
   openSettings(): void
   isCueAuthoringUnlocked(): boolean
   openCueAuthoring(): void
+  isMySpacePreviewOn(): boolean
+  toggleMySpacePreview(): void
   /** The reading at the Reader's focal line, if one is shown. */
   currentReading(): { run: LeiningRun; displayTitle: string } | null
   checkpoints(): readonly Checkpoint[]
@@ -249,6 +251,16 @@ export function createReaderSearchActions(host: ReaderSearchActionHost) {
       available: host.isCueAuthoringUnlocked(),
       emptyPriority: 30,
       run: () => host.openCueAuthoring(),
+    }),
+    // The switch for screens still being built; it shows only once admin tools are unlocked.
+    createNavigationAction({
+      id: 'admin.my-space-preview',
+      group: 'admin',
+      label: host.isMySpacePreviewOn() ? 'Turn off My Space preview' : 'Turn on My Space preview',
+      keywords: ['my space', 'preview', 'home'],
+      available: host.isCueAuthoringUnlocked(),
+      showWhenEmpty: false,
+      run: () => host.toggleMySpacePreview(),
     }),
   ]
 

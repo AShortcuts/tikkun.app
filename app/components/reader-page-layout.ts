@@ -2,6 +2,10 @@ import type { ReaderPagePresentation } from '../reader-presentation.ts'
 import { COMPACT_READER_MAX_WIDTH, WIDE_READER_QUERY, readerLayoutViewport } from '../adaptive/reader-viewport.ts'
 import { verseStartWordIndex } from '../reading/aliyah-token-sequence.ts'
 import { findReadingVerseStartWord } from '../reader/reading-verse-target.ts'
+import { compareRefs, containsRef } from '../calendar-model/ref-utils.ts'
+import type { Ref } from '../ref.ts'
+import type { LeiningRun } from '../calendar-model/model-types.ts'
+import type { AliyahLabel } from '../view-model/aliyah-labeller.ts'
 import { applyAnnotationMode } from './annotation-rendering.ts'
 import { seaShirahGeometry, seaShirahLayout, type SeaShirahMeasurements } from './sea-shirah-layout.ts'
 import { matchShirahSamples } from './match-shirah-source.ts'
@@ -12,6 +16,21 @@ const visibleWords = (root: ParentNode, selector: string) =>
   )
 
 const readingMaqafSpaces = new WeakMap<HTMLElement, Map<Node, string>>()
+const READING_ALIYAH_ROW_CLASS = 'reader-aliyah-row-space'
+const READING_ALIYAH_SPAN_CLASS = 'reader-aliyah-span'
+const OUTSIDE_READING_CLASS = 'mod-outside-reading'
+/** Clear space kept on each side of a pasuk label that is scaled to fit its rail. */
+const READING_VERSE_LABEL_INSET_PX = 3
+/** The row reserved above an aliyah's first word for its badge, keyed by badge. */
+const readingAliyahRows = new WeakMap<HTMLElement, HTMLElement>()
+const readingAliyahBadgeLabels = new WeakMap<HTMLElement, AliyahLabel>()
+/** Start badges of aliyot that share pesukim with another aliyah of their run and end at a different pasuk. */
+const overlappingReadingAliyahBadges = new WeakSet<HTMLElement>()
+/** The label that placed each row, which says the pasuk the row sits above. */
+const readingAliyahRowLabels = new WeakMap<HTMLElement, AliyahLabel>()
+const currentReadingAliyah = new WeakMap<HTMLElement, CurrentReadingAliyah>()
+/** The aliyah whose header the pointer is over. Its span replaces the current aliyah's meanwhile. */
+const hoveredReadingAliyah = new WeakMap<HTMLElement, CurrentReadingAliyah>()
 
 function setLayoutStyle(element: HTMLElement, property: string, value: string) {
   if (element.style.getPropertyValue(property) !== value) {
@@ -539,7 +558,16 @@ function measureReadingPageWordWidths(pages: readonly HTMLElement[]) {
   }
 }
 
-type ReadingGutterPosition = { gutter: HTMLElement; top: string }
+type ReadingGutterPosition = { gutter: HTMLElement; top: string; labelFit?: string; rowOffset?: string }
+type ReadingAliyahBadge = {
+  badge: HTMLElement
+  /** First visible word of the pasuk the badge's label sits at. */
+  anchor: HTMLElement
+  label: AliyahLabel
+  /** The aliyah starts while the one read before it is still running, as maftir does inside the seventh. */
+  startsInsidePrevious: boolean
+}
+type CurrentReadingAliyah = { runId: string; aliyahIndex: number | string }
 
 /** Gutter top that centers `gutter` on its pasuk's first word, relative to `originTop`. */
 function centeredGutterTop(word: HTMLElement, gutter: HTMLElement, originTop: number) {
@@ -547,10 +575,29 @@ function centeredGutterTop(word: HTMLElement, gutter: HTMLElement, originTop: nu
   return wordRect.top - originTop + (wordRect.height - gutter.getBoundingClientRect().height) / 2
 }
 
-function measureReadingAliyahBadges(
-  page: HTMLElement,
-  sides: ReaderPagePresentation['sides'],
-): ReadingGutterPosition[] {
+function startsInsidePreviousAliyah(label: AliyahLabel, run: Pick<LeiningRun, 'aliyot'> | null | undefined) {
+  if (label.kind !== 'start' || !run) return false
+  const previous = run.aliyot[run.aliyot.indexOf(label.aliyah) - 1]
+  return Boolean(previous) &&
+    compareRefs(label.aliyah.start, previous.start) >= 0 &&
+    compareRefs(label.aliyah.start, previous.end) <= 0
+}
+
+/**
+ * Another aliyah of the run reads some of the same pesukim and ends elsewhere, as on
+ * Rosh Chodesh. Aliyot that end together, as maftir and the seventh do, both close at
+ * the next header and do not count.
+ */
+function overlapsAnotherAliyah(label: AliyahLabel, run: Pick<LeiningRun, 'aliyot'> | null | undefined) {
+  return Boolean(run?.aliyot.some((other) =>
+    other !== label.aliyah &&
+    compareRefs(other.end, label.aliyah.end) !== 0 &&
+    compareRefs(other.start, label.aliyah.end) <= 0 &&
+    compareRefs(other.end, label.aliyah.start) >= 0))
+}
+
+/** Each aliyah badge Reading shows on `page`, with the first visible word of the pasuk it sits at. */
+function readingAliyahBadges(page: HTMLElement): ReadingAliyahBadge[] {
   const source = page.tikkunPage
   const book = page.closest<HTMLElement>('.tikkun-book')
   const view = page.ownerDocument.defaultView
@@ -558,28 +605,212 @@ function measureReadingAliyahBadges(
   if (!source || !book || !view || readerLayoutViewport(view).width <= COMPACT_READER_MAX_WIDTH ||
     root.dataset.readerIsolated === 'true' && root.dataset.readerPhone === 'true') return []
 
+  const badges: ReadingAliyahBadge[] = []
+  for (const line of page.querySelectorAll<HTMLElement>('.mod-reading-line[data-class="line"]')) {
+    const info = source.lines[Number(line.dataset.lineIndex)]
+    if (!info) continue
+    // The line renders one badge per label, in the same order.
+    line.querySelectorAll<HTMLElement>('.line-gutter.mod-aliyot .aliyah-badge').forEach((badge, index) => {
+      const label = info.labels[index]
+      const anchor = label && findReadingVerseStartWord(book, line, label.verse)
+      if (!label || !anchor) return
+      readingAliyahBadgeLabels.set(badge, label)
+      if (overlapsAnotherAliyah(label, info.run)) overlappingReadingAliyahBadges.add(badge)
+      else overlappingReadingAliyahBadges.delete(badge)
+      badges.push({ badge, anchor, label, startsInsidePrevious: startsInsidePreviousAliyah(label, info.run) })
+    })
+  }
+  return badges
+}
+
+/**
+ * One Side Reading gives aliyah badges rows of their own in the text. Aliyot
+ * that start at the same pasuk share a row, and an end label gets a row under
+ * the pasuk it closes. CSS gives the rows a height only where they are shown.
+ */
+function reserveReadingAliyahRows(badges: readonly ReadingAliyahBadge[]) {
+  const startRows = new Map<HTMLElement, HTMLElement>()
+  const rowBadges = new Map<HTMLElement, ReadingAliyahBadge[]>()
+  // End rows go in first, so they sit above a start row at the same pasuk.
+  const inRowOrder = [
+    ...badges.filter(({ label }) => label.kind === 'end'),
+    ...badges.filter(({ label }) => label.kind === 'start'),
+  ]
+  for (const entry of inRowOrder) {
+    const isStart = entry.label.kind === 'start'
+    let row = isStart ? startRows.get(entry.anchor) : undefined
+    if (!row) {
+      row = entry.anchor.ownerDocument.createElement('span')
+      row.className = isStart ? READING_ALIYAH_ROW_CLASS : `${READING_ALIYAH_ROW_CLASS} mod-end`
+      row.setAttribute('aria-hidden', 'true')
+      entry.anchor.before(row)
+      readingAliyahRowLabels.set(row, entry.label)
+      rowBadges.set(row, [])
+      if (isStart) startRows.set(entry.anchor, row)
+    }
+    readingAliyahRows.set(entry.badge, row)
+    rowBadges.get(row)!.push(entry)
+  }
+  for (const sharing of rowBadges.values()) {
+    // The row's line shows unless every aliyah on it starts inside the one before.
+    const hidesLine = sharing.every(({ startsInsidePrevious }) => startsInsidePrevious)
+    sharing.forEach(({ badge }, position) => {
+      setLayoutClass(badge, 'mod-shares-row', sharing.length > 1)
+      setLayoutClass(badge, 'mod-row-lead', position < sharing.length - 1)
+      setLayoutClass(badge, 'mod-inside-previous', hidesLine)
+    })
+  }
+}
+
+function measureReadingAliyahBadges(
+  page: HTMLElement,
+  sides: ReaderPagePresentation['sides'],
+  badges: readonly ReadingAliyahBadge[],
+): ReadingGutterPosition[] {
+  const book = page.closest<HTMLElement>('.tikkun-book')
+  const view = page.ownerDocument.defaultView
   const container = sides === 'one' ? book : page.querySelector<HTMLElement>('.reader-reading-page')
-  if (!container) return []
+  if (!badges.length || !book || !view || !container) return []
   const origin = container.getBoundingClientRect().top + container.clientTop - container.scrollTop
   const positions: ReadingGutterPosition[] = []
   const nextTopByToken = new Map<string, number>()
   const gap = Number.parseFloat(view.getComputedStyle(book).fontSize) * 0.45
+  /** Inline space the earlier badges of each shared row already take. */
+  const rowOffsets = new Map<HTMLElement, number>()
 
-  for (const line of page.querySelectorAll<HTMLElement>('.mod-reading-line[data-class="line"]')) {
-    const info = source.lines[Number(line.dataset.lineIndex)]
-    if (!info) continue
-    for (const badge of line.querySelectorAll<HTMLElement>('.line-gutter.mod-aliyot .aliyah-badge')) {
-      const aliyah = info.aliyahStarts.find(start => String(start.index) === badge.dataset.aliyahIndex)
-      const anchor = aliyah && findReadingVerseStartWord(book, line, aliyah.start)
-      if (!anchor) continue
-      const tokenKey = anchor.dataset.tokenKey!
-      const height = badge.getBoundingClientRect().height
-      const top = Math.max(centeredGutterTop(anchor, badge, origin), nextTopByToken.get(tokenKey) ?? -Infinity)
-      positions.push({ gutter: badge, top: `${top}px` })
-      nextTopByToken.set(tokenKey, top + height + gap)
+  for (const { badge, anchor } of badges) {
+    const row = readingAliyahRows.get(badge)
+    if (row?.offsetHeight) {
+      const offset = rowOffsets.get(row) ?? 0
+      positions.push({ gutter: badge, top: `${centeredGutterTop(row, badge, origin)}px`, rowOffset: `${offset}px` })
+      rowOffsets.set(row, offset + badge.getBoundingClientRect().width)
+      continue
     }
+    const tokenKey = anchor.dataset.tokenKey!
+    const height = badge.getBoundingClientRect().height
+    const top = Math.max(centeredGutterTop(anchor, badge, origin), nextTopByToken.get(tokenKey) ?? -Infinity)
+    positions.push({ gutter: badge, top: `${top}px` })
+    nextTopByToken.set(tokenKey, top + height + gap)
   }
   return positions
+}
+
+/**
+ * Records the aliyah the reader is in, the one the aliyah bar highlights, so
+ * Reading can draw its rows distinctly, and its span where aliyot overlap.
+ */
+export function setCurrentReadingAliyah(book: HTMLElement, current: CurrentReadingAliyah | null) {
+  const previous = currentReadingAliyah.get(book)
+  if (previous?.runId === current?.runId && previous?.aliyahIndex === current?.aliyahIndex) return
+  if (current) currentReadingAliyah.set(book, current)
+  else currentReadingAliyah.delete(book)
+  showCurrentReadingAliyah(book)
+}
+
+/**
+ * While the pointer rests on an aliyah's header or end row, Reading draws that
+ * aliyah's span in place of the current aliyah's, whether or not it overlaps
+ * another. This holds only in a column where some aliyah has a span of its own.
+ */
+export function trackReadingAliyahHover(book: HTMLElement, signal: AbortSignal) {
+  const hover = (aliyah: CurrentReadingAliyah | null) => {
+    const previous = hoveredReadingAliyah.get(book)
+    if (previous?.runId === aliyah?.runId && previous?.aliyahIndex === aliyah?.aliyahIndex) return
+    if (aliyah) hoveredReadingAliyah.set(book, aliyah)
+    else hoveredReadingAliyah.delete(book)
+    showCurrentReadingAliyah(book)
+  }
+  const badgeAt = (target: EventTarget | null) =>
+    target instanceof Element ? target.closest<HTMLElement>('.line-gutter.mod-aliyot .aliyah-badge') : null
+  book.addEventListener('pointerover', (event) => {
+    // A touch has no resting pointer, so its span would stay after the finger lifts.
+    if (event.pointerType === 'touch') return
+    const badge = badgeAt(event.target)
+    const aliyahIndex = badge?.dataset.aliyahIndex ?? badge?.dataset.aliyahEndIndex
+    const runId = badge?.dataset.runId
+    hover(runId && aliyahIndex ? { runId, aliyahIndex } : null)
+  }, { passive: true, signal })
+  book.addEventListener('pointerleave', () => hover(null), { passive: true, signal })
+}
+
+function showCurrentReadingAliyah(book: HTMLElement) {
+  for (const marked of book.querySelectorAll('.aliyah-badge.is-current')) marked.classList.remove('is-current')
+  for (const span of book.querySelectorAll(`.${READING_ALIYAH_SPAN_CLASS}`)) span.remove()
+  const current = currentReadingAliyah.get(book)
+  const currentBadges = current && readingAliyahBadgePair(book, current)
+  currentBadges?.start?.classList.add('is-current')
+  currentBadges?.end?.classList.add('is-current')
+
+  // Left alone, the span joins the current aliyah's start row to its own end row, and only
+  // where another aliyah's header sits between them. Every other aliyah closes at the next header.
+  type BadgePair = ReturnType<typeof readingAliyahBadgePair>
+  const hasOwnSpan = ({ start, end }: BadgePair) => Boolean(
+    start && overlappingReadingAliyahBadges.has(start) && end && readingAliyahRows.get(end)?.offsetHeight)
+  let spanned = currentBadges && hasOwnSpan(currentBadges) ? currentBadges : null
+
+  // A hovered aliyah takes the span where its column holds an aliyah with a span of
+  // its own, whether or not that aliyah is the current one.
+  const hovered = hoveredReadingAliyah.get(book)
+  const hoveredBadges = hovered && readingAliyahBadgePair(book, hovered)
+  if (hoveredBadges?.start) {
+    const column = (badge: HTMLElement | null) => badge?.closest('.tikkun-page') ?? null
+    const spanColumns = new Set<Element | null>()
+    for (const badge of book.querySelectorAll<HTMLElement>('.aliyah-badge[data-aliyah-index]')) {
+      const { runId, aliyahIndex } = badge.dataset
+      if (!runId || !aliyahIndex || !overlappingReadingAliyahBadges.has(badge)) continue
+      const pair = readingAliyahBadgePair(book, { runId, aliyahIndex })
+      if (hasOwnSpan(pair)) spanColumns.add(column(pair.start)).add(column(pair.end))
+    }
+    spanColumns.delete(null)
+    if ([hoveredBadges.start, hoveredBadges.end].some((badge) => spanColumns.has(column(badge)))) {
+      spanned = hoveredBadges
+    }
+  }
+  const start = spanned?.start
+  const startRow = start && readingAliyahRows.get(start)
+  const endRow = spanned?.end && readingAliyahRows.get(spanned.end)
+  if (!start || !startRow?.offsetHeight) return
+
+  const startRect = startRow.getBoundingClientRect()
+  const top = startRect.top + startRect.height / 2
+  const endRect = endRow?.offsetHeight ? endRow.getBoundingClientRect() : null
+  const bottom = endRect ? endRect.top + endRect.height / 2 : readingAliyahTextBottom(book, start, startRow)
+  if (bottom === null || bottom <= top) return
+
+  const span = book.ownerDocument.createElement('span')
+  span.className = READING_ALIYAH_SPAN_CLASS
+  span.setAttribute('aria-hidden', 'true')
+  const origin = book.getBoundingClientRect().top + book.clientTop - book.scrollTop
+  span.style.top = `${top - origin}px`
+  span.style.height = `${bottom - top}px`
+  // Badges are positioned from this gutter, which covers the book.
+  start.closest('.line-gutter.mod-aliyot')?.append(span)
+}
+
+/** The start badge of an aliyah and, where it has one, its end badge. */
+function readingAliyahBadgePair(book: HTMLElement, aliyah: CurrentReadingAliyah) {
+  const inRun = `.aliyah-badge[data-run-id="${CSS.escape(aliyah.runId)}"]`
+  return {
+    start: book.querySelector<HTMLElement>(`${inRun}[data-aliyah-index="${aliyah.aliyahIndex}"]`),
+    end: book.querySelector<HTMLElement>(`${inRun}[data-aliyah-end-index="${aliyah.aliyahIndex}"]`),
+  }
+}
+
+/**
+ * Where an aliyah with no end row of its own stops: above the first row past its
+ * last pasuk, or at the last word when that row is on a page not rendered yet.
+ */
+function readingAliyahTextBottom(book: HTMLElement, start: HTMLElement, startRow: HTMLElement) {
+  const aliyah = readingAliyahBadgeLabels.get(start)?.aliyah
+  if (!aliyah) return null
+  const rows = [...book.querySelectorAll<HTMLElement>(`.${READING_ALIYAH_ROW_CLASS}`)]
+  const closingRow = rows.slice(rows.indexOf(startRow) + 1).find((row) => {
+    const label = readingAliyahRowLabels.get(row)
+    return label && row.offsetHeight > 0 && compareRefs(label.verse, aliyah.end) > 0
+  })
+  if (closingRow) return closingRow.getBoundingClientRect().top - startRow.getBoundingClientRect().height / 2
+  const words = book.querySelectorAll<HTMLElement>('[data-reader-canonical="true"] .word:not([hidden])')
+  return words[words.length - 1]?.getBoundingClientRect().bottom ?? null
 }
 
 function measureTwoSidedReadingGutters(page: HTMLElement): ReadingGutterPosition[] {
@@ -604,8 +835,8 @@ function measureTwoSidedReadingGutters(page: HTMLElement): ReadingGutterPosition
     for (const line of side.querySelectorAll<HTMLElement>(
       '.mod-reading-line',
     )) {
-      const gutter = line.querySelector<HTMLElement>('.line-gutter.mod-verses')
-      if (!gutter?.textContent?.trim()) continue
+      const gutters = line.querySelectorAll<HTMLElement>('.line-gutter.mod-verses')
+      if (!gutters.length) continue
 
       const lineIndex = allLines.indexOf(line)
       const currentLineWords = visibleWords(line, '.word[data-token-key]')
@@ -613,15 +844,13 @@ function measureTwoSidedReadingGutters(page: HTMLElement): ReadingGutterPosition
         lineIndex > 0
           ? visibleWords(allLines[lineIndex - 1], '.word[data-token-key]')
           : []
-      const startWordIndex = verseStartWordIndex({
-        currentLineWords,
-        previousLineWords,
-        verseOrdinal: 0,
+      // One number per pasuk that begins on this Torah line, in order.
+      gutters.forEach((gutter, verseOrdinal) => {
+        const startWordIndex = verseStartWordIndex({ currentLineWords, previousLineWords, verseOrdinal })
+        const anchorWord = currentLineWords[startWordIndex] ?? currentLineWords[0]
+        if (!anchorWord) return
+        positions.push({ gutter, top: `${centeredGutterTop(anchorWord, gutter, pageRect.top)}px` })
       })
-      const anchorWord = currentLineWords[startWordIndex] ?? currentLineWords[0]
-      if (!anchorWord) continue
-
-      positions.push({ gutter, top: `${centeredGutterTop(anchorWord, gutter, pageRect.top)}px` })
     }
   }
   return positions
@@ -646,8 +875,8 @@ function measureOneSidedReadingGutters(page: HTMLElement): ReadingGutterPosition
   for (const line of page.querySelectorAll<HTMLElement>(
     '.mod-reading-line[data-class="line"]',
   )) {
-    const gutter = line.querySelector<HTMLElement>('.line-gutter.mod-verses')
-    if (!gutter?.textContent?.trim()) continue
+    const gutters = line.querySelectorAll<HTMLElement>('.line-gutter.mod-verses')
+    if (!gutters.length) continue
 
     const lineIndex = allLines.indexOf(line)
     const currentLineWords = canonicalWords(line)
@@ -655,25 +884,135 @@ function measureOneSidedReadingGutters(page: HTMLElement): ReadingGutterPosition
       lineIndex > 0
         ? canonicalWords(allLines[lineIndex - 1])
         : []
-    const startWordIndex = verseStartWordIndex({
-      currentLineWords,
-      previousLineWords,
-      verseOrdinal: 0,
-    })
-    let anchorWord = currentLineWords[startWordIndex] ?? currentLineWords[0]
-    if (selection && !book.classList.contains('mod-annotations-on') && anchorWord?.dataset.tokenKey) {
-      const keys = selection.unannotatedKeysByAnnotated.get(anchorWord.dataset.tokenKey) ?? []
-      const visible = keys.map(key => line.querySelector<HTMLElement>(`.word[data-token-key="${key}"]:not([hidden])`)).find(Boolean)
-      if (visible) anchorWord = visible
-    }
-    if (!anchorWord) continue
+    // One number per pasuk that begins on this Torah line, in order.
+    gutters.forEach((gutter, verseOrdinal) => {
+      const startWordIndex = verseStartWordIndex({ currentLineWords, previousLineWords, verseOrdinal })
+      let anchorWord = currentLineWords[startWordIndex] ?? currentLineWords[0]
+      if (selection && !book.classList.contains('mod-annotations-on') && anchorWord?.dataset.tokenKey) {
+        const keys = selection.unannotatedKeysByAnnotated.get(anchorWord.dataset.tokenKey) ?? []
+        const visible = keys.map(key => line.querySelector<HTMLElement>(`.word[data-token-key="${key}"]:not([hidden])`)).find(Boolean)
+        if (visible) anchorWord = visible
+      }
+      if (!anchorWord) return
 
-    positions.push({ gutter, top: `${centeredGutterTop(anchorWord, gutter, bookRect.top - book.scrollTop)}px` })
+      // A label can still be wider than a narrow rail at a large text size.
+      const label = gutter.querySelector<HTMLElement>('.location-indicator')
+      const labelRoom = gutter.clientWidth - 2 * READING_VERSE_LABEL_INSET_PX
+      const labelFit = label && labelRoom > 0 && label.offsetWidth > labelRoom
+        ? (labelRoom / label.offsetWidth).toFixed(3)
+        : undefined
+      positions.push({
+        gutter,
+        top: `${centeredGutterTop(anchorWord, gutter, bookRect.top - book.scrollTop)}px`,
+        labelFit,
+      })
+    })
   }
   return positions
 }
 
+/**
+ * Reading has no gap between columns, so a column's number goes in the space
+ * above the column's first line: the top margin of an aliyah row that opens the
+ * column, or else the leading between the first line and the line above it.
+ * The first column instead centers its number in the space under the toolbar,
+ * which CSS works out from where the column's first line starts.
+ */
+function measureReadingColumnNumber(page: HTMLElement, sides: ReaderPagePresentation['sides']) {
+  // One Side Reading runs its columns together inside the book; Two Sided Reading keeps each in a block.
+  const container = sides === 'one'
+    ? page.closest<HTMLElement>('.tikkun-book')
+    : page.querySelector<HTMLElement>('.reader-reading-page')
+  const number = page.querySelector<HTMLElement>('.tikkun-page-number')
+  const view = page.ownerDocument.defaultView
+  const word = [...page.querySelectorAll<HTMLElement>('[data-reader-canonical="true"] .word:not([hidden])')]
+    .find((candidate) => candidate.getBoundingClientRect().height > 0)
+  if (!container || !number || !view || !word) return []
+
+  const origin = container.getBoundingClientRect().top + container.clientTop - container.scrollTop
+  const row = [...page.querySelectorAll<HTMLElement>(`.${READING_ALIYAH_ROW_CLASS}`)].find((candidate) =>
+    candidate.offsetHeight > 0 && candidate.compareDocumentPosition(word) & Node.DOCUMENT_POSITION_FOLLOWING)
+  if (row) {
+    const rowTop = row.getBoundingClientRect().top - origin
+    const margin = Number.parseFloat(view.getComputedStyle(row).marginTop)
+    return [{ number, top: `${rowTop - margin / 2}px`, contentTop: `${rowTop}px` }]
+  }
+  // Half the leading sits above the word's own box. The number centers itself on the line's top.
+  const rect = word.getBoundingClientRect()
+  const lineHeight = Number.parseFloat(view.getComputedStyle(word).lineHeight)
+  const leading = Number.isFinite(lineHeight) ? Math.max(0, lineHeight - rect.height) : 0
+  const lineTop = rect.top - leading / 2 - origin
+  return [{ number, top: `${lineTop}px`, contentTop: `${lineTop}px` }]
+}
+
+/**
+ * Reading shows whole Torah columns, so a dated reading also shows text that
+ * none of its aliyot cover: before the first aliyah, after the last one, and
+ * between aliyot where the reading skips. Those words are marked so they dim.
+ */
+function markTextOutsideReading(page: HTMLElement) {
+  const source = page.tikkunPage
+  const book = page.closest<HTMLElement>('.tikkun-book')
+  // A single-aliyah view renders only that aliyah's words, and print keeps only the chosen range.
+  if (!source || !book || source.wordSelection || book.classList.contains('print-book')) return
+  const previous = page.previousElementSibling?.tikkunPage
+  const previousLines = previous?.pageNumber === source.pageNumber - 1 ? previous.lines : []
+  const runs = new Set([...previousLines, ...source.lines].flatMap((line) => line.run ? [line.run] : []))
+  const isRead = (ref: Ref) => [...runs].some((run) => containsRef(run, ref))
+  const verses = source.lines.flatMap((line) => line.verses)
+  // The pasuk still running when the column opens. Without the column before it,
+  // that is the pasuk before this column's first, or at a perek's start a pasuk
+  // that is read only if no aliyah begins at the column's first pasuk.
+  const opening = previousLines.findLast((line) => line.verses.length)?.verses.at(-1)
+  const first = verses[0]
+  const opensRead = opening ? isRead(opening)
+    : !first ? false
+    : first.v > 1 ? isRead({ ...first, v: first.v - 1 })
+    : isRead(first) && ![...runs].some((run) => run.aliyot.some((aliyah) => compareRefs(aliyah.start, first) === 0))
+  const marked = page.querySelectorAll(`.${OUTSIDE_READING_CLASS}`)
+  if (opensRead && verses.every(isRead)) {
+    for (const word of marked) word.classList.remove(OUTSIDE_READING_CLASS)
+    return
+  }
+
+  const sides = new Map<Element | null, HTMLElement[]>()
+  // Two Sided Reading mirrors every line on its Torah side.
+  for (const line of page.querySelectorAll<HTMLElement>('.mod-reading-line[data-line-index]')) {
+    const side = line.closest('.reader-reading-page-side')
+    sides.set(side, [...(sides.get(side) ?? []), line])
+  }
+  for (const lines of sides.values()) {
+    let read = opensRead
+    for (const line of lines) {
+      const info = source.lines[Number(line.dataset.lineIndex)]
+      if (!info) continue
+      const numbers = line.querySelectorAll<HTMLElement>('.line-gutter.mod-verses')
+      if (numbers.length === info.verses.length) {
+        numbers.forEach((number, ordinal) => setLayoutClass(number, OUTSIDE_READING_CLASS, !isRead(info.verses[ordinal])))
+      }
+      const starts = info.verses.flatMap((verse) => {
+        const word = findReadingVerseStartWord(book, line, verse)
+        return word ? [{ word, read: isRead(verse) }] : []
+      })
+      let next = 0
+      for (const word of line.querySelectorAll<HTMLElement>('.word')) {
+        while (next < starts.length && (starts[next].word === word ||
+          starts[next].word.compareDocumentPosition(word) & Node.DOCUMENT_POSITION_FOLLOWING)) {
+          read = starts[next].read
+          next += 1
+        }
+        setLayoutClass(word, OUTSIDE_READING_CLASS, !read)
+      }
+      // A pasuk whose first word is not shown still decides what follows the line.
+      if (info.verses.length) read = isRead(info.verses[info.verses.length - 1])
+    }
+  }
+}
+
 function clearReaderPageLayout(page: HTMLElement, presentation: ReaderPagePresentation) {
+  if (presentation.layout !== 'reading') {
+    for (const word of page.querySelectorAll(`.${OUTSIDE_READING_CLASS}`)) word.classList.remove(OUTSIDE_READING_CLASS)
+  }
   clearMatchSongFrame(page)
   removeLayoutStyle(page, '--reading-shirah-inline-size')
   removeLayoutStyle(page, '--match-shirah-inline-expansion')
@@ -688,9 +1027,40 @@ function clearReaderPageLayout(page: HTMLElement, presentation: ReaderPagePresen
   if (page.classList.contains('mod-match-fitted')) page.classList.remove('mod-match-fitted')
   const table = page.querySelector('table')
   if (table) removeLayoutStyle(table, 'width')
+  for (const placed of page.querySelectorAll(`.${READING_ALIYAH_ROW_CLASS}, .${READING_ALIYAH_SPAN_CLASS}`)) placed.remove()
+  if (presentation.layout !== 'reading' || presentation.sides !== 'one') {
+    for (const badge of page.querySelectorAll<HTMLElement>('.aliyah-badge')) {
+      badge.classList.remove('mod-shares-row', 'mod-row-lead', 'mod-inside-previous')
+      removeLayoutStyle(badge, '--reading-aliyah-row-offset')
+    }
+  }
 
   if (presentation.layout !== 'reading' || presentation.sides !== 'two') {
     clearPairedWordWidths(page)
+  }
+}
+
+/**
+ * Match lets an aliyah label hang below its Torah row so a tall label does not
+ * stretch the row. Where a label would reach the next one, the next one moves
+ * down to sit under it.
+ */
+function spaceMatchAliyahLabels(page: HTMLElement) {
+  const gutters = [...page.querySelectorAll<HTMLElement>('.line-gutter.mod-aliyot')]
+    .filter((gutter) => gutter.querySelector('.aliyah-badge'))
+  for (const gutter of gutters) removeLayoutStyle(gutter, '--match-aliyah-label-shift')
+  const gap = Number.parseFloat(getComputedStyle(page.ownerDocument.documentElement).fontSize) * 0.45
+  let previousBottom = Number.NEGATIVE_INFINITY
+  for (const gutter of gutters) {
+    const rects = [...gutter.querySelectorAll<HTMLElement>('.aliyah-badge')]
+      .map((badge) => badge.getBoundingClientRect())
+      .filter((rect) => rect.height > 0)
+    if (!rects.length) continue
+    const top = Math.min(...rects.map((rect) => rect.top))
+    const bottom = Math.max(...rects.map((rect) => rect.bottom))
+    const shift = Math.max(0, previousBottom + gap - top)
+    if (shift > 0) setLayoutStyle(gutter, '--match-aliyah-label-shift', `${shift}px`)
+    previousBottom = bottom + shift
   }
 }
 
@@ -705,6 +1075,7 @@ export function applyReaderPageLayouts(
       // Ordinary lines fit independently of any shirah sharing their physical page.
       sizeOrdinaryMatchLines(page, presentation.sides)
       songPages?.forEach((member) => alignMatchSongFrame(member, presentation.sides))
+      spaceMatchAliyahLabels(page)
     }
     return
   }
@@ -715,6 +1086,15 @@ export function applyReaderPageLayouts(
     books.add(page.closest<HTMLElement>('.tikkun-book') ?? page)
   }
   for (const book of books) joinReadingMaqafBoundaries(book, presentation.sides)
+  for (const page of pages) markTextOutsideReading(page)
+  const aliyahBadgesByPage = new Map(pages.map(page => [page, readingAliyahBadges(page)]))
+  if (presentation.sides === 'one') {
+    // Offsets inside the book resolve against its width without scrollbars; its padding resolves with them.
+    for (const book of books) {
+      setLayoutStyle(book, '--reading-scrollbar-inline-size', `${book.offsetWidth - book.clientWidth}px`)
+    }
+    for (const badges of aliyahBadgesByPage.values()) reserveReadingAliyahRows(badges)
+  }
 
   // Each measurement phase sees every page's final preceding writes.
   if (presentation.sides === 'two') {
@@ -737,12 +1117,25 @@ export function applyReaderPageLayouts(
   }
   const gutters = pages.flatMap(presentation.sides === 'two'
     ? measureTwoSidedReadingGutters : measureOneSidedReadingGutters)
-  const aliyahBadges = pages.flatMap(page => measureReadingAliyahBadges(page, presentation.sides))
-  for (const { gutter, top } of gutters) setLayoutStyle(gutter, '--reading-verse-gutter-top', top)
-  for (const { gutter, top } of aliyahBadges) {
+  const columnNumbers = pages.flatMap(page => measureReadingColumnNumber(page, presentation.sides))
+  const aliyahBadges = pages.flatMap(page =>
+    measureReadingAliyahBadges(page, presentation.sides, aliyahBadgesByPage.get(page) ?? []))
+  for (const { gutter, top, labelFit } of gutters) {
+    setLayoutStyle(gutter, '--reading-verse-gutter-top', top)
+    if (labelFit) setLayoutStyle(gutter, '--reading-verse-label-fit', labelFit)
+    else removeLayoutStyle(gutter, '--reading-verse-label-fit')
+  }
+  for (const { number, top, contentTop } of columnNumbers) {
+    setLayoutStyle(number, '--reading-column-number-top', top)
+    setLayoutStyle(number, '--reading-column-content-top', contentTop)
+  }
+  for (const { gutter, top, rowOffset } of aliyahBadges) {
     setLayoutStyle(gutter, '--reading-aliyah-gutter-top', top)
     setLayoutStyle(gutter, '--reading-aliyah-gutter-visibility', 'visible')
+    if (rowOffset) setLayoutStyle(gutter, '--reading-aliyah-row-offset', rowOffset)
+    else removeLayoutStyle(gutter, '--reading-aliyah-row-offset')
   }
+  for (const book of books) showCurrentReadingAliyah(book)
 }
 
 export function applyReaderPageLayout(

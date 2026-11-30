@@ -90,3 +90,31 @@ test('focal scripture membership spans overlapping aliyot across separate runs',
     { runId: 'maftir', index: 'Maftir' },
   ])
 })
+
+test('an aliyah that repeats earlier pesukim is not the default over the one read there first', () => {
+  // Chol HaMoed Sukkot: the fourth aliyah repeats the first and second.
+  const ref = (v: number) => ({ scroll: 'torah' as const, b: 4, c: 29, v })
+  const run = {
+    id: 'chol-hamoed',
+    aliyot: [
+      { index: 1, start: ref(17), end: ref(19) },
+      { index: 2, start: ref(20), end: ref(22) },
+      { index: 3, start: ref(23), end: ref(25) },
+      { index: 4, start: ref(17), end: ref(22) },
+    ],
+  } as LeiningRun
+  const active = (v: number, explicit?: AliyahIdentity) =>
+    resolveActiveAliyahIdentity({ memberships: aliyahMembershipsAtRef([run], ref(v)), explicit })?.index
+
+  expect(active(17)).toBe(1)
+  expect(active(21)).toBe(2)
+  expect(active(24)).toBe(3)
+  expect(active(21, { runId: 'chol-hamoed', index: 4 })).toBe(4)
+  expect(aliyahMembershipsForFocalLine({
+    runs: [run], lineRun: run, focalRef: ref(17), aliyot: run.aliyot, aliyahStarts: [run.aliyot[0], run.aliyot[3]],
+  }).at(-1)?.index).toBe(1)
+  // The line where the second starts still counts the fourth, so choosing the fourth holds there.
+  expect(aliyahMembershipsForFocalLine({
+    runs: [run], lineRun: run, focalRef: ref(19), aliyot: run.aliyot, aliyahStarts: [run.aliyot[1]],
+  }).map(({ index }) => index)).toEqual([4, 2])
+})

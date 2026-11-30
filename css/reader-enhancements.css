@@ -834,6 +834,13 @@ html[data-reader-isolated='true'] .reader-passage-status button:focus-visible {
     .tikkun-book {
     --reader-top-gap: calc(var(--reader-book-font-size) + 2.4rem);
   }
+
+  /* One Side Reading also holds the first column's number below the aliyah bar. */
+  html:not([data-reader-isolated='true'][data-reader-phone='true']):not([data-recording-mode='true'])
+    .tikkun-book[data-reader-layout='reading'][data-reader-sides='one'] {
+    --reader-top-gap: calc(var(--reader-book-font-size) + 3.65rem);
+    --reading-column-number-clearance: 2.4rem;
+  }
 }
 
 /* Room added above a One aliyah passage on phones when playback starts, so its

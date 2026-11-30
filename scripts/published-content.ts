@@ -1,12 +1,9 @@
 import { createHash } from 'node:crypto'
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import type { Plugin } from 'vite'
-import type { LineType } from '../app/components/Page.ts'
 import { isParshaAudioRecording, type AudioNarrator, type AudioRecording } from '../app/audio/types.ts'
-import { TOKENIZATION_VERSION } from '../app/audio/cue-schema.ts'
 import { cueFileRelativePathForRecording } from '../app/audio/cue-file.ts'
-import { canonicalLineWords } from '../app/reader/canonical-line-words.ts'
 import { audioNarrators, audioRecordings } from '../generated/audio-manifest.ts'
 import {
   PUBLISHED_CONTENT_DIRECTORY,
@@ -22,27 +19,16 @@ export interface PublishedContent {
   builtIn: BuiltInContent
 }
 
-type TextPage = readonly [pageNumber: number, lines: readonly Pick<LineType, 'text' | 'verses' | 'aliyot'>[]]
-
 const sha256 = (value: string) => createHash('sha256').update(value, 'utf8').digest('hex')
 
-// Cues point at word positions inside aliyot, so only those positions are
-// fingerprinted. New or changed recordings and cues never change this value.
-export function textLayoutDigest(pages: readonly TextPage[]) {
-  return sha256(JSON.stringify({
-    tokenization: TOKENIZATION_VERSION,
-    pages: pages.map(([pageNumber, lines]) => [pageNumber, lines.map((line, lineIndex) => ({
-      verses: line.verses,
-      aliyot: line.aliyot,
-      words: canonicalLineWords(pageNumber, lineIndex, line).map((word) => word.tokenKey),
-    }))]),
-  }))
-}
+// App bundles released through November 2026 only accept a catalog that carries
+// this exact value. Current apps ignore it. Remove it once no installed app
+// still runs one of those bundles.
+const LEGACY_TEXT_LAYOUT = '1d67cfcaddf949a41e14981738256b4f839e040a50eadcf17ac228c1e1051371'
 
-export function createPublishedContent({ narrators, recordings, pages, readCueFile }: {
+export function createPublishedContent({ narrators, recordings, readCueFile }: {
   narrators: readonly AudioNarrator[]
   recordings: readonly AudioRecording[]
-  pages: readonly TextPage[]
   readCueFile(relativePath: string): string | null
 }): PublishedContent {
   const files = new Map<string, string>()
@@ -67,30 +53,19 @@ export function createPublishedContent({ narrators, recordings, pages, readCueFi
   // Publish exactly what installed apps accept, in its normalized form.
   const catalog = parsePublishedCatalog({
     schema: PUBLISHED_CONTENT_SCHEMA,
-    textLayout: textLayoutDigest(pages),
     narrators,
     recordings: parshaRecordings,
     cues,
   })
-  const catalogText = JSON.stringify(catalog)
+  const catalogText = JSON.stringify({ ...catalog, textLayout: LEGACY_TEXT_LAYOUT })
   files.set('latest.json', catalogText)
-  return { files, builtIn: { digest: sha256(catalogText), textLayout: catalog.textLayout, cues: catalog.cues } }
-}
-
-export function readTorahPages(root: string): TextPage[] {
-  const directory = path.join(root, 'text/pages/torah')
-  return readdirSync(directory)
-    .filter((name) => /^\d+\.json$/.test(name))
-    .map((name) => Number(name.slice(0, -'.json'.length)))
-    .sort((a, b) => a - b)
-    .map((pageNumber) => [pageNumber, JSON.parse(readFileSync(path.join(directory, `${pageNumber}.json`), 'utf8'))] as const)
+  return { files, builtIn: { digest: sha256(catalogText), cues: catalog.cues } }
 }
 
 export function buildPublishedContent(root: string): PublishedContent {
   return createPublishedContent({
     narrators: audioNarrators,
     recordings: audioRecordings,
-    pages: readTorahPages(root),
     readCueFile(relativePath) {
       const file = path.join(root, relativePath)
       return existsSync(file) ? readFileSync(file, 'utf8') : null

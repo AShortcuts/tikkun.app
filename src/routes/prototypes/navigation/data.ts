@@ -53,7 +53,40 @@ export const sample = {
   // Sizes of the real recordings folders on disk.
   downloads: [{ parshaIndex: 4, megabytes: 25.5 }, { parshaIndex: 5, megabytes: 15.8 }],
   newRecordings: [5, 6],
+  // What happened on which day, relative to today, for the reading you are preparing (prototype D).
+  journal: [
+    { dayOffset: -2, kind: 'arrived', aliyot: [5, 6] },
+    { dayOffset: -1, kind: 'practiced', aliyot: [4], minutes: 22 },
+    { dayOffset: 0, kind: 'practiced', aliyot: [5], minutes: 14 },
+  ] as { dayOffset: number; kind: 'arrived' | 'practiced'; aliyot: number[]; minutes?: number }[],
+  reminderDays: [0, 3],
+  // Time spent in the app this week, by reading. Index -1 means the reading you are preparing.
+  study: [
+    { dayOffset: -2, parshaIndex: 7, minutes: 12 },
+    { dayOffset: -1, parshaIndex: -1, minutes: 22 },
+    { dayOffset: 0, parshaIndex: -1, minutes: 14 },
+  ],
   storageMegabytes: { recordings: 41.3, text: 2.3, available: 31_800 },
+}
+
+export const megillot = [['Esther', 'אסתר', true], ['Shir HaShirim', 'שיר השירים', false], ['Ruth', 'רות', false], ['Eicha', 'איכה', false], ['Kohelet', 'קהלת', false]] as const
+export const holidays = [['Rosh Hashanah', 'ראש השנה'], ['Yom Kippur', 'יום כיפור'], ['Sukkot', 'סוכות'], ['Simchat Torah', 'שמחת תורה'], ['Chanukah', 'חנוכה'], ['Purim', 'פורים'], ['Pesach', 'פסח'], ['Shavuot', 'שבועות']] as const
+export const allParshiot = books.flatMap(book => book.parshiot)
+export const parshaByIndex = (index: number) => allParshiot.find(p => p.index === index) as Parsha
+// Relative words first, dates second: "this Shabbat", "next Shabbat", then a count of weeks.
+export const relative = (daysAway: number) => daysAway === 0 ? 'today' : daysAway <= 6 ? 'this Shabbat' : daysAway <= 13 ? 'next Shabbat' : `in ${Math.round(daysAway / 7)} weeks`
+export const capital = (text: string) => text[0].toUpperCase() + text.slice(1)
+export const clock = (minutes: number) => minutes >= 60 ? `${Math.floor(minutes / 60)} h ${minutes % 60} min` : `${minutes} min`
+export const nextAliyahName = aliyahNames[(sample.preparing.aliyot.find(n => !sample.preparing.practiced.includes(n)) ?? sample.preparing.aliyot[0]) - 1]
+// Study time this week, by reading; the sample's -1 stands for the reading you are preparing.
+export function studyByReading(preparingIndex: number) {
+  const minutesByIndex = new Map<number, number>()
+  for (const row of sample.study) {
+    const index = row.parshaIndex === -1 ? preparingIndex : row.parshaIndex
+    minutesByIndex.set(index, (minutesByIndex.get(index) ?? 0) + row.minutes)
+  }
+  const rows = [...minutesByIndex].map(([index, minutes]) => ({ parsha: parshaByIndex(index), minutes })).sort((a, b) => b.minutes - a.minutes)
+  return { total: rows.reduce((sum, row) => sum + row.minutes, 0), rows }
 }
 
 // The opening of Chayei Sarah from Bereshit 23:1, the real Torah text of page 23, without

@@ -61,6 +61,7 @@ import { isReaderHash } from '../view-model/navigation/reader-hash.ts'
 import { shareReadingLink } from './share-reading.ts'
 import { resolveParshaRun } from '../view-model/navigation/parsha-routes.ts'
 import { iconMarkup, type IconName } from '../components/icons.ts'
+import { setCurrentReadingAliyah, trackReadingAliyahHover } from '../components/reader-page-layout.ts'
 import {
   applyReaderPreferences,
   getDefaultReaderPreferences,
@@ -224,7 +225,13 @@ import {
   isParshaAudioRecording,
   type AudioRecording,
 } from '../audio/types.ts'
-import type { LeiningRun } from '../calendar-model/model-types.ts'
+import { readingTitle, type LeiningRun } from '../calendar-model/model-types.ts'
+import { buildParshaPickerModel, type ParshaPickerModel } from '../components/parsha-picker-model.ts'
+import { applyMySpacePreviewParameter, isMySpacePreviewOn, setMySpacePreview } from '../home/home-access.ts'
+import type { HomeShell } from '../home/home-shell.ts'
+import { localDay } from '../practice/practice-log.ts'
+import { trackReaderPractice } from '../practice/reader-practice.ts'
+import { syncRecordingArrivals } from '../practice/recording-arrivals.ts'
 import { compareRefs } from '../calendar-model/ref-utils.ts'
 import {
   getAdminDraftStorageKey,
@@ -246,9 +253,12 @@ import {
 } from '../recording-mode.ts'
 import {
   centerElementInScrollRoot,
+  getFirstVisibleReaderWord,
   getReaderFocalPointScrollTop,
   getReaderFocalPointClientY,
+  getReaderPositionScrollTop,
   getVisibleReaderFocalWord,
+  isReaderScrolledToTop,
 } from '../reader-scroll.ts'
 
 export interface ReaderRuntime {
@@ -289,6 +299,8 @@ export function startReaderRuntime({
   const { whenKey } = utils
 
 
+  // Read before routing fills in the next reading: a launch with no reading in its link opens My Space first.
+  const launchedWithoutReading = !location.hash || location.hash === '#/' || location.hash === '#/next'
   const loadedCalendarSettings = loadCalendarSettingsState(browserLocalStorage)
   let calendarSettings = loadedCalendarSettings.settings
   let calendarSettingsRevision = loadedCalendarSettings.revision
@@ -380,6 +392,7 @@ export function startReaderRuntime({
   let readerRouteGlobal: ReaderRoute | null = null
   let lastReadingPromptGlobal: LastReadingPrompt | null = null
   let commandPaletteGlobal: LazyCommandPalette | null = null
+  let homeShellGlobal: HomeShell | null = null
   let offlineRecordingPromptGlobal: OfflineRecordingPrompt | null = null
   let bookmarks: ReaderBookmark[] = []
   let bookmarkRevision: PersistedJsonRevision | null = null
@@ -709,10 +722,19 @@ export function startReaderRuntime({
     const activeDisplay = readerDisplaySessionGlobal?.capture()
     const hash = readerHashFromAnchor(anchor)
     if (!activeDisplay || !anchor?.run || !hash) return null
+    // The recording's position is saved with the place when that aliyah's recording is the one loaded.
+    const playback = readerPlaybackGlobal?.snapshot()
+    const session = playback?.session
+    const audio = playback && session && session.runId === anchor.run.id &&
+      session.aliyahIndex === anchor.aliyahIndex && playback.duration > 0
+      ? { id: session.activeRecording.id, time: playback.currentTime, length: playback.duration,
+          ...(playback.activeTokenKey ? { tokenKey: playback.activeTokenKey } : {}) }
+      : undefined
     return {
       hash,
       parshaName: activeDisplay.viewModel.displayTitleForRun(anchor.run),
       aliyahLabel: anchor.label === '—' ? undefined : anchor.label,
+      ...(audio ? { audio } : {}),
     }
   }
 
@@ -742,7 +764,7 @@ export function startReaderRuntime({
     const book = getBook()
     return displaySession
       .progressSnapshot()
-      .at(getReaderFocalPointScrollTop(book)).current
+      .at(getReaderPositionScrollTop(book)).current
   }
 
   function captureCurrentLastReading(): LastReading | null {
@@ -1276,6 +1298,16 @@ export function startReaderRuntime({
       openSettings: () => readerSettingsGlobal?.open(),
       isCueAuthoringUnlocked: () => cueAuthoringLoaderGlobal?.isUnlocked() ?? false,
       openCueAuthoring: () => cueAuthoringLoaderGlobal?.open(),
+      isMySpacePreviewOn: () => isMySpacePreviewOn(browserLocalStorage),
+      toggleMySpacePreview: () => {
+        try {
+          setMySpacePreview(browserLocalStorage, !isMySpacePreviewOn(browserLocalStorage))
+          location.reload()
+        } catch (error) {
+          console.error('Could not change the My Space preview switch', error)
+          showPersistenceNotice('The My Space preview could not be changed in this browser.')
+        }
+      },
       currentReading: () => {
         const activeDisplay = readerDisplaySessionGlobal?.capture()
         if (!activeDisplay) return null
@@ -1525,7 +1557,7 @@ export function startReaderRuntime({
     const progress = progressSnapshot ?? getReaderDisplaySession().progressSnapshot()
     const anchors = progress.anchors
     const current = getCurrentAliyahFromViewportRange(range, anchors) ??
-      progress.at(getReaderFocalPointScrollTop(getBook())).current
+      progress.at(getReaderPositionScrollTop(getBook())).current
     const currentRun = current?.run ?? anchors.find((anchor) => anchor.run)?.run ?? null
 
     if (!currentRun) {
@@ -2072,13 +2104,13 @@ export function startReaderRuntime({
       })
   }
 
-  function getCenterLineAliyahMemberships(range: ViewportRange | null) {
-    const center = range?.center
+  function getCenterLineAliyahMemberships(range: ViewportRange | null, atTop = false) {
+    const center = atTop ? range?.first : range?.center
     const centerRun = center?.run
     const activeDisplay = readerDisplaySessionGlobal?.capture()
     const book = getBook()
     if (book.dataset.readerLayout === 'reading') {
-      const word = getVisibleReaderFocalWord(book)
+      const word = atTop ? getFirstVisibleReaderWord(book) : getVisibleReaderFocalWord(book)
       const ref = word && readingVerseAtWord(book, word)
       if (ref) {
         return {
@@ -2100,6 +2132,15 @@ export function startReaderRuntime({
       : []
 
     return { centerRun, memberships }
+  }
+
+  function linkedPasukAliyahMemberships() {
+    const [, b, c, v] = readerRouteGlobal?.snapshot().currentReaderHash
+      ?.match(/\/(\d+)-(\d+)-(\d+)$/) ?? []
+    const runs = readerDisplaySessionGlobal?.capture()?.viewModel.relevantRuns
+    return v && runs
+      ? aliyahMembershipsAtRef(runs, { b: Number(b), c: Number(c), v: Number(v) })
+      : []
   }
 
   function progressAnchorForAliyahIdentity(
@@ -2128,6 +2169,20 @@ export function startReaderRuntime({
       }
     }
 
+    // An aliyah that starts on another aliyah's line has no anchor of its own.
+    const sharedStart = anchors.find((anchor) =>
+      anchor.run?.id === identity.runId && anchor.line &&
+      getLineInfoFromElement(anchor.line)?.aliyahStarts.some((aliyah) => aliyah.index === identity.index))
+    if (sharedStart) {
+      return {
+        ...sharedStart,
+        label: formatAliyahLabel(identity.index, activeRun),
+        aliyahIndex: identity.index,
+        endPosition: readerDisplaySessionGlobal?.progressSnapshot()
+          .endPositionFor(identity.runId, identity.index) ?? null,
+      }
+    }
+
     return {
       line: null,
       label: formatAliyahLabel(identity.index, activeRun),
@@ -2142,7 +2197,19 @@ export function startReaderRuntime({
     anchors: readonly ReaderProgressAnchor[]
   ): ReaderProgressAnchor | null {
     if (isolatedReading) return isolatedAnchor()
-    const { centerRun, memberships } = getCenterLineAliyahMemberships(range)
+    const isSelected = (candidates: AliyahIdentity[]) =>
+      candidates.some((membership) =>
+        isSameAliyahIdentity(membership, explicitAliyahSelection)
+      )
+    let { centerRun, memberships } = getCenterLineAliyahMemberships(range)
+    if (isReaderScrolledToTop(getBook()) && !isSelected(memberships)) {
+      // Resting at the top, text above the focal line cannot reach it. The current
+      // aliyah is the one at the top, or the one holding the pasuk the link names.
+      const top = getCenterLineAliyahMemberships(range, true)
+      const linked = isSelected(top.memberships) ? [] : linkedPasukAliyahMemberships()
+      centerRun = top.centerRun
+      memberships = linked.length ? linked : top.memberships
+    }
 
     let pending: AliyahIdentity | null = pendingAliyahRailSelection
       ? {
@@ -2382,6 +2449,19 @@ export function startReaderRuntime({
     current: ReaderProgressAnchor | null
   ) {
     if (isolatedReading) current = isolatedAnchor()
+    const book = document.querySelector<HTMLElement>('[data-target-id="tikkun-book"]')
+    if (book) {
+      // While a recording plays, its aliyah stays the current one even where
+      // the text it is reading also belongs to the next aliyah.
+      const playing = isPlaybackActive() ? readerPlaybackGlobal?.snapshot().session : null
+      const positioned = current?.run && current.aliyahIndex
+        ? { runId: current.run.id, aliyahIndex: current.aliyahIndex }
+        : null
+      setCurrentReadingAliyah(
+        book,
+        playing ? { runId: playing.runId, aliyahIndex: playing.aliyahIndex } : positioned
+      )
+    }
     const playback = readerPlaybackGlobal?.snapshot()
     const recording =
       current?.run && current.aliyahIndex
@@ -2745,9 +2825,7 @@ export function startReaderRuntime({
       return
     }
     const anchors = progressSnapshot.anchors
-    const viewportCenter = anchors.length
-      ? getReaderFocalPointScrollTop(book)
-      : 0
+    const viewportCenter = anchors.length ? getReaderPositionScrollTop(book) : 0
     const crossedAliyahStart =
       readerUrlScrollPending && anchors.length
         ? getCrossedAliyahStartAnchor(
@@ -2759,6 +2837,9 @@ export function startReaderRuntime({
     if (readerUrlSyncArmed) {
       readerUrlPreviousFocalPosition = viewportCenter
       readerUrlScrollPending = false
+      // The link is updated first: at the top it decides which aliyah is current.
+      const hash = recordingMode.enabled ? null : readerHashFromAnchor(crossedAliyahStart)
+      if (hash) readerRouteGlobal?.syncScrolledReading(hash)
     }
     const presentation = resolveReaderProgressPresentation<ReaderProgressAnchor>({
       source: progressSnapshot,
@@ -2769,11 +2850,6 @@ export function startReaderRuntime({
         : null,
       isLastAnchor: isLastAliyahProgressAnchor,
     })
-
-    if (readerUrlSyncArmed && !recordingMode.enabled) {
-      const hash = readerHashFromAnchor(crossedAliyahStart)
-      if (hash) readerRouteGlobal?.syncScrolledReading(hash)
-    }
 
     if (presentation.kind === 'empty') {
       getReaderShell().setProgress({
@@ -2825,8 +2901,12 @@ export function startReaderRuntime({
   function presentReaderPlaybackState(readerPositionPresented = false) {
     if (!readerPositionPresented) {
       const progressSnapshot = getReaderDisplaySession().progressSnapshot()
-      const viewportCenter = getReaderFocalPointScrollTop(getBook())
-      syncAliyahNavigationToolbar(progressSnapshot.at(viewportCenter).current)
+      syncAliyahNavigationToolbar(
+        getCurrentAliyahFromViewportRange(
+          readerDisplaySessionGlobal?.viewportRange() ?? null,
+          progressSnapshot.anchors
+        ) ?? progressSnapshot.at(getReaderPositionScrollTop(getBook())).current
+      )
     }
     aliyahNavigationGlobal?.syncPlayback(
       getAliyahNavigationPlayback()
@@ -3129,6 +3209,8 @@ export function startReaderRuntime({
   }
   openPrintGlobal = openPrint
   window.addEventListener('keydown', event => {
+    // An open Print dialog handles the shortcut itself, as its Print… button.
+    if (closePrint) return
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'p' && readerRouteGlobal?.snapshot().view === 'reader') {
       event.preventDefault()
       event.stopImmediatePropagation()
@@ -3149,6 +3231,8 @@ export function startReaderRuntime({
     },
     onAboutClick: (event) => {
       aliyahNavigationGlobal?.closeCompact()
+      // With the preview on, this button opens My Space.
+      if (homeShellGlobal) { homeShellGlobal.open(); return }
       readerRouteGlobal?.toggleAbout({ animate: event.detail > 0 })
     },
     onAnnotationsChange: setAnnotationsEnabled,
@@ -3377,6 +3461,65 @@ export function startReaderRuntime({
   scope.own(() => { if (openMediaGlobal === openMedia) openMediaGlobal = null })
   const playbackAnalytics = createPlaybackAnalytics()
   scope.own(() => playbackAnalytics.flush())
+  trackReaderPractice(scope, {
+    document,
+    storage: browserLocalStorage,
+    playback: readerPlayback,
+    enabled: () => !recordingMode.enabled && !cueAuthoringGlobal,
+    resolveRun: (runId) =>
+      readerDisplaySessionGlobal?.capture()?.viewModel.relevantRuns.find((run) => run.id === runId)
+        ?? resolveReadingRun(createCalendarGenerator(), runId),
+    titleForRun: (run) =>
+      readerDisplaySessionGlobal?.capture()?.viewModel.displayTitleForRun(run) ?? readingTitle(run.leining).he,
+    currentPlace: () => {
+      const route = readerRouteGlobal?.snapshot()
+      if (route?.view !== 'reader' || route.pickerOpen || homeShellGlobal?.isOpen()) return null
+      const anchor = currentReadingAnchor()
+      return anchor?.run ? { run: anchor.run, aliyahIndex: anchor.aliyahIndex } : null
+    },
+  })
+  try {
+    syncRecordingArrivals(browserLocalStorage, listRecordings().map((recording) => recording.id), localDay(new Date()))
+  } catch (error) {
+    console.error('Could not note which recordings are new', error)
+  }
+  applyMySpacePreviewParameter(browserLocalStorage, location.search)
+  if (isMySpacePreviewOn(browserLocalStorage)) {
+    void import('../home/home-shell.ts').then(({ createHomeShell }) => {
+      if (scope.signal.aborted) return
+      let pickerModel: ParshaPickerModel | null = null
+      const freshPickerModel = () => (pickerModel = buildParshaPickerModel(createCalendarGenerator()))
+      const homeShell = createHomeShell(scope, document, {
+        storage: browserLocalStorage,
+        narratorId: () => readerPreferences.narratorId,
+        leinings: () => freshPickerModel().searchLeinings,
+        library: () => {
+          const model = pickerModel ?? freshPickerModel()
+          return { books: model.parshaBooks, holidays: model.holidayColumns.flat(), megillot: model.megillot }
+        },
+        recordings: listRecordings,
+        bookmarks: () => bookmarks,
+        navigate: (hash) => readerRouteGlobal?.navigate(hash),
+        openCheckpoint: jumpToCheckpoint,
+        openSettings: () => readerSettingsGlobal?.open(),
+        openMedia: () => openMediaGlobal?.(),
+        openAbout: () => readerRouteGlobal?.toggleAbout({ animate: false }),
+        turnOffPreview: () => {
+          try {
+            setMySpacePreview(browserLocalStorage, false)
+            homeShellGlobal = null
+          } catch (error) {
+            console.error('Could not turn off the My Space preview', error)
+            showPersistenceNotice('The My Space preview could not be turned off in this browser.')
+          }
+        },
+      })
+      homeShellGlobal = homeShell
+      scope.own(() => { if (homeShellGlobal === homeShell) homeShellGlobal = null })
+      // My Space opens first, unless the link asked for a particular reading.
+      if (launchedWithoutReading) homeShell.open()
+    }).catch((error: unknown) => console.error('Could not open My Space', error))
+  }
   scope.own(
     readerPlayback.subscribe((change, snapshot) => {
       if (!recordingMode.enabled && !cueAuthoringGlobal) playbackAnalytics.update(change, snapshot)
@@ -3393,6 +3536,8 @@ export function startReaderRuntime({
           readerPreferences.autoScrollWithPlayback) {
           playbackLeadSpaceGlobal?.reveal()
         }
+        // Pausing saves the place together with the recording's position, for Continue.
+        if (!snapshot.playing && playbackWasPlaying) saveCurrentLastReading()
         playbackWasPlaying = snapshot.playing
         syncReaderPlaybackChrome()
       } else if (change.type === 'aliyah-playback') {
@@ -3674,7 +3819,7 @@ export function startReaderRuntime({
 
   const armReaderUrlSync = () => {
     if (!readerUrlSyncArmed || readerUrlPreviousFocalPosition === null) {
-      readerUrlPreviousFocalPosition = getReaderFocalPointScrollTop(book)
+      readerUrlPreviousFocalPosition = getReaderPositionScrollTop(book)
     }
     readerUrlSyncArmed = true
   }
@@ -3689,6 +3834,7 @@ export function startReaderRuntime({
     passive: true,
     signal: scope.signal,
   })
+  trackReadingAliyahHover(book, scope.signal)
   book.addEventListener('keydown', armReaderUrlSync, {
     signal: scope.signal,
   })
@@ -3865,6 +4011,7 @@ export function startReaderRuntime({
     const tap = readerFormTap
     readerFormTap = null
     if (
+      !readerPreferences.tapTogglesNekudot ||
       !tap?.readyAt ||
       performance.now() - tap.readyAt > 500 ||
       getEffectiveReaderPagePresentation().sides !== 'one'

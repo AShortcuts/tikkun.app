@@ -79,6 +79,7 @@ export function applyRecordingModePreferences(
     reducedMotion: 'off',
     focalPointMode: 'reader',
     disableShiftNekudotHide: false,
+    tapTogglesNekudot: false,
     themeMode: 'light',
   }
 }

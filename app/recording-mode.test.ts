@@ -16,6 +16,7 @@ const preferences: ReaderPreferences = {
   autoScrollWithPlayback: false,
   focalPointMode: 'browser',
   disableShiftNekudotHide: true,
+  tapTogglesNekudot: true,
   themeMode: 'dark',
   savedThemes: [],
   activeSavedThemeId: null,
@@ -48,6 +49,7 @@ test('recording mode locks playback and visual preferences', () => {
     autoScrollWithPlayback: true,
     focalPointMode: 'reader',
     disableShiftNekudotHide: false,
+    tapTogglesNekudot: false,
     themeMode: 'light',
   })
 })

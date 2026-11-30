@@ -425,51 +425,51 @@ export const publicAliyotByParsha: Readonly<
   "vayeshev": [
     {
       "number": 1,
-      "audioId": null,
-      "cueStatus": "empty",
-      "expectedTokenCount": null,
+      "audioId": "vayeshev-1",
+      "cueStatus": "missing",
+      "expectedTokenCount": 148,
       "readerHash": "#/torah/parsha/vayeshev/1-37-1"
     },
     {
       "number": 2,
-      "audioId": null,
-      "cueStatus": "empty",
-      "expectedTokenCount": null,
+      "audioId": "vayeshev-2",
+      "cueStatus": "missing",
+      "expectedTokenCount": 124,
       "readerHash": "#/torah/parsha/vayeshev/1-37-12"
     },
     {
       "number": 3,
-      "audioId": null,
-      "cueStatus": "empty",
-      "expectedTokenCount": null,
+      "audioId": "vayeshev-3",
+      "cueStatus": "missing",
+      "expectedTokenCount": 159,
       "readerHash": "#/torah/parsha/vayeshev/1-37-23"
     },
     {
       "number": 4,
-      "audioId": null,
-      "cueStatus": "empty",
-      "expectedTokenCount": null,
+      "audioId": "vayeshev-4",
+      "cueStatus": "missing",
+      "expectedTokenCount": 364,
       "readerHash": "#/torah/parsha/vayeshev/1-38-1"
     },
     {
       "number": 5,
-      "audioId": null,
-      "cueStatus": "empty",
-      "expectedTokenCount": null,
+      "audioId": "vayeshev-5",
+      "cueStatus": "missing",
+      "expectedTokenCount": 85,
       "readerHash": "#/torah/parsha/vayeshev/1-39-1"
     },
     {
       "number": 6,
-      "audioId": null,
-      "cueStatus": "empty",
-      "expectedTokenCount": null,
+      "audioId": "vayeshev-6",
+      "cueStatus": "missing",
+      "expectedTokenCount": 215,
       "readerHash": "#/torah/parsha/vayeshev/1-39-7"
     },
     {
       "number": 7,
-      "audioId": null,
-      "cueStatus": "empty",
-      "expectedTokenCount": null,
+      "audioId": "vayeshev-7",
+      "cueStatus": "missing",
+      "expectedTokenCount": 274,
       "readerHash": "#/torah/parsha/vayeshev/1-40-1"
     }
   ],

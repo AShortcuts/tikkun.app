@@ -1198,6 +1198,25 @@
                 })}
             />
           </label>
+
+          <label class="settings-field mod-checkbox mod-switch">
+            <span class="settings-field-copy">
+              <span class="settings-field-label">Tap to Toggle Nekudot</span>
+              <span class="settings-field-helper"
+                >Tap the page to show or hide vowels and trope.</span
+              >
+            </span>
+            <input
+              data-target-id="settings-tap-toggle-nekudot"
+              type="checkbox"
+              role="switch"
+              checked={preferences.tapTogglesNekudot}
+              onchange={(event) =>
+                updatePreferences({
+                  tapTogglesNekudot: event.currentTarget.checked,
+                })}
+            />
+          </label>
         </section>
       </div>
 

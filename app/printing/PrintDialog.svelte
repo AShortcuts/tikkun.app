@@ -120,6 +120,19 @@
     upcomingToggle?.focus()
     upcomingOpen = false
   }
+  let printButton: HTMLButtonElement
+  const shortcutLabel = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.userAgent) ? '⌘P' : 'Ctrl+P'
+  /** Cmd+P or Ctrl+P inside Print presses Print…, as in a native print preview. */
+  function printFromShortcut() {
+    printButton?.focus()
+    printButton?.click()
+  }
+  function printShortcut(event: KeyboardEvent) {
+    if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== 'p') return
+    event.preventDefault()
+    event.stopPropagation()
+    if (!event.repeat) printFromShortcut()
+  }
   async function print(event: MouseEvent & { currentTarget: HTMLButtonElement }) {
     if (busy || failure || !pageCount || hiddenByScaling || exceedsWidth || printing || !frame.contentWindow) return
     trackAnalytics('print_requested', { layout, sides, form, pages: pageCount })
@@ -214,7 +227,8 @@
     function receive(event: MessageEvent) {
       if (event.source !== frame?.contentWindow || event.origin !== location.origin) return
       if (event.data?.kind === 'tikkun-print-ready') { window.clearTimeout(readyTimer); frameReady = true; return }
-      if (event.data?.kind === 'tikkun-print-open') return
+      // The preview frame forwards the shortcut when it has focus.
+      if (event.data?.kind === 'tikkun-print-open') { printFromShortcut(); return }
       if (event.data?.kind === 'tikkun-print-close') { dialog.close(); return }
       if (event.data?.request !== request) return
       if (event.data.kind === 'tikkun-print-result') {
@@ -222,9 +236,8 @@
         if (!isNativeApp() && frame.contentDocument) void preparePrintFonts(frame.contentDocument).catch(error => console.error('Could not load print fonts', error))
       } else if (event.data.kind === 'tikkun-print-error') { trackAnalytics('print_error'); failure = event.data.message; busy = false; pageCount = 0 }
     }
-    function keyboard(event: KeyboardEvent) {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'p') { event.preventDefault(); event.stopPropagation() }
-    }
+    // Keys pressed inside the dialog stop at it; this catches the shortcut anywhere else.
+    const keyboard = printShortcut
     window.addEventListener('message', receive)
     window.addEventListener('keydown', keyboard)
     return () => { window.clearTimeout(readyTimer); document.body.style.overflow = previousOverflow; orientation.removeEventListener('change', refit); detachPinchZoom(); removePrintOutput(); window.removeEventListener('message', receive); window.removeEventListener('keydown', keyboard) }
@@ -249,7 +262,7 @@
   })
 </script>
 
-<dialog bind:this={dialog} class="print-workspace" aria-label="Tikkun print setup" onclose={onclose} onkeydown={event => event.stopPropagation()}>
+<dialog bind:this={dialog} class="print-workspace" aria-label="Tikkun print setup" onclose={onclose} onkeydown={event => { printShortcut(event); event.stopPropagation() }}>
   <section class="print-dialog">
     <header class="dialog-header"><h1>Print</h1><button class="icon-button" aria-label="Close print dialog" onclick={() => dialog.close()}><UiIcon name="x" /></button></header>
     <div class="dialog-body">
@@ -332,7 +345,7 @@
     </div>
     <footer class="dialog-footer">
       {#if printError}<p class="print-error" role="alert">{printError}</p>{:else}<p aria-live="polite">{printing ? 'Preparing pages for printing…' : 'Choose your printer in the next dialog.'}</p>{/if}
-      <div><button onclick={() => dialog.close()}>Cancel</button><button class="primary" aria-busy={printing} disabled={busy || printing || Boolean(failure) || !pageCount || hiddenByScaling || exceedsWidth} onclick={print}>Print…</button></div>
+      <div><button onclick={() => dialog.close()}>Cancel</button><button bind:this={printButton} class="primary" title={`Print (${shortcutLabel})`} aria-busy={printing} disabled={busy || printing || Boolean(failure) || !pageCount || hiddenByScaling || exceedsWidth} onclick={print}>Print…</button></div>
     </footer>
   </section>
 </dialog>

@@ -6,7 +6,7 @@ import type {
 
 export function renderLine(line: RenderedLineInfo | null): string | null {
   if (!line) return null
-  return `${line.labels}: ${line.text
+  return `${line.labels.map((label) => label.text)}: ${line.text
     .map((spans) => spans.join(' '))
     .join('\t')}`
 }

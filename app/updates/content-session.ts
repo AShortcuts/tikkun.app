@@ -67,9 +67,7 @@ export class ContentSession {
   async validate(saved: SavedCatalog) {
     if (saved.builtIn !== this.builtIn.digest) throw new Error('Saved content belongs to a different app version')
     if (await digestText(saved.catalog) !== saved.digest) throw new Error('Saved content checksum mismatch')
-    const catalog = parsePublishedCatalog(JSON.parse(saved.catalog))
-    if (catalog.textLayout !== this.builtIn.textLayout) throw new Error('Saved content was made for a different Torah text')
-    return catalog
+    return parsePublishedCatalog(JSON.parse(saved.catalog))
   }
 
   async open() {

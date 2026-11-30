@@ -47,9 +47,18 @@ The website is the source of truth for which recordings exist and for their cue
 files. `scripts/published-content.ts` builds `/content/v1/latest.json` from
 `generated/audio-manifest.ts` and `audio-cues/` during `npm run build`, plus one
 file per cue at `/content/v1/cues/<sha256>.json`. The catalog lists narrators,
-recordings, each cue file's SHA-256 and a fingerprint of the Torah word positions
-that cues point at (`textLayout`). Adding or retiming recordings never changes that
-fingerprint, so older apps keep receiving them.
+recordings and each cue file's SHA-256.
+
+Torah text fingerprint removed: 2026-11-24. The catalog used to carry a fingerprint
+of the Torah word positions (`textLayout`), and apps ignored a catalog whose value
+differed from their own. Any text correction therefore cut installed apps off from
+website recordings until they updated. Apps no longer compare it. The catalog still
+carries the last published value as a fixed `textLayout` field, because app bundles
+released through November 2026 reject a catalog without it and ignore one with a
+different value. Those bundles keep receiving website recordings. A cue published
+for a row that a later text correction moved would highlight the neighbouring row
+in such a bundle until it takes a web update. Remove the field from
+`scripts/published-content.ts` once no installed app runs one of those bundles.
 
 Native builds embed the same summary of the content they were built with. On launch
 the app uses its saved copy if it was saved against this exact app bundle; then,
@@ -60,9 +69,7 @@ fingerprint, saves them in `Application Support/TikkunPublishedContent`, and sho
 the usual **Update available** prompt. **Apply** reloads the Reader; otherwise the
 next launch uses it. One launch always sees one catalog.
 
-The app ignores a catalog whose `textLayout` differs from its own, because those
-cues would highlight the wrong words; that content arrives with the app update that
-carries the new text. If a launch with new content never reaches a ready Reader, the
+If a launch with new content never reaches a ready Reader, the
 next launch sets that catalog aside and returns to the last working copy. An app
 update discards saved content and checks again. The website itself is unchanged: its
 deploy already carries the newest copy.

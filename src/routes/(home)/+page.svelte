@@ -5,7 +5,10 @@
   import { getRequiredReading, parshaReadings } from '$lib/readings'
   import { onMount } from 'svelte'
   import { Spring } from 'svelte/motion'
-  import { APP_BANNER_CONTENT } from '../../../app/platform/smart-app-banner.ts'
+  import { fly } from 'svelte/transition'
+  import { READER_APP_BANNER_CONTENT } from '../../../app/platform/smart-app-banner.ts'
+  import { isNativeApp } from '../../../app/platform/native.ts'
+  import { APP_STORE_URL } from '../../../app/updates/app-store-info.ts'
 
   type PreviewTheme = 'automatic' | 'light' | 'sepia' | 'dark'
   type MobileThemeSheetState = 'waiting' | 'pinned' | 'released'
@@ -18,6 +21,19 @@
     practiceSettle: number
     releaseStart: number
   }
+  // Where the reader settles beside the theme controls and during the practice beats,
+  // measured from the real layout so it never covers neighboring content.
+  type ReaderPlacement = {
+    x: number
+    y: number
+    scale: number
+  }
+  type ReaderPlacements = {
+    opening: ReaderPlacement
+    paper: ReaderPlacement
+    fitted: ReaderPlacement
+    practice: ReaderPlacement
+  }
 
   const featuredReading = getRequiredReading('beresheet')
   const featuredAliyah = featuredReading.aliyot[0]
@@ -26,6 +42,8 @@
   const ambientImage = asset('/assets/images/home-ambient.jpg')
   const readerUrl = resolve(`/reader/#/torah/parsha/${featuredReading.parshaSlug}`)
   const featuredAliyahUrl = resolve(`/reader/${featuredAliyah.readerHash}`)
+  const appStoreUrl = `${APP_STORE_URL}?ct=tr-home`
+  const APP_BANNER_DISMISSED_KEY = 'tikkun.home-app-banner-dismissed'
 
   const previewThemes: readonly {
     value: PreviewTheme
@@ -88,7 +106,7 @@
     progress: number,
     stops: StoryStops,
     viewportWidth: number,
-    viewportHeight: number
+    placements: ReaderPlacements
   ) {
     const theme = easeInOut(
       phaseProgress(progress, stops.themeStart, stops.themeSettle)
@@ -124,31 +142,20 @@
     const paper = theme * (1 - practice)
 
     const wideLayout = viewportWidth >= 1024
-    const openingX = wideLayout
-      ? clamp(viewportWidth * 0.19, 248, 272)
-      : viewportWidth * 0.18
-    const openingScale = wideLayout ? 0.84 : 0.9
-    const paperX = 0
-    const paperY = clamp(viewportHeight * 0.11, 72, 110)
-    const fittedY = -clamp(viewportHeight * 0.026, 20, 30)
-    const fittedScale = wideLayout ? 0.69 : 0.74
-    const practiceX = viewportWidth * (wideLayout ? -0.2 : -0.22)
-    const practiceY = viewportHeight * 0.025
-    const practiceScale = wideLayout ? 0.61 : 0.58
-
-    const paperReaderX = mix(openingX, paperX, theme)
-    const paperReaderY = mix(0, paperY, theme)
-    const paperReaderScale = mix(openingScale, 0.92, theme)
-    const fittedReaderY = mix(paperReaderY, fittedY, fit)
-    const fittedReaderScale = mix(paperReaderScale, fittedScale, fit)
+    const paperReaderX = mix(placements.opening.x, placements.paper.x, theme)
+    const paperReaderY = mix(placements.opening.y, placements.paper.y, theme)
+    const paperReaderScale = mix(placements.opening.scale, placements.paper.scale, theme)
+    const fittedReaderY = mix(paperReaderY, placements.fitted.y, fit)
+    const fittedReaderScale = mix(paperReaderScale, placements.fitted.scale, fit)
+    const practiceCardReveal = easeInOut(phaseProgress(practice, 0.7, 1))
 
     return {
       paper,
       practice,
       release,
-      readerX: mix(paperReaderX, practiceX, practice),
-      readerY: mix(fittedReaderY, practiceY, practice),
-      readerScale: mix(fittedReaderScale, practiceScale, practice),
+      readerX: mix(paperReaderX, placements.practice.x, practice),
+      readerY: mix(fittedReaderY, placements.practice.y, practice),
+      readerScale: mix(fittedReaderScale, placements.practice.scale, practice),
       rotateX: mix(mix(wideLayout ? 1.8 : 0.8, 0, theme), 0.5, practice),
       rotateY: mix(mix(wideLayout ? -5.4 : -2.8, 0, theme), 1.2, practice),
       rotateZ: mix(mix(wideLayout ? -1 : -0.5, 0, theme), -0.2, practice),
@@ -160,6 +167,7 @@
       controlsOpacity: controlsReveal * (1 - chapterExit),
       controlsY: (1 - controlsReveal) * 1.75 - chapterExit * 2.25,
       practiceOpacity: practice * (1 - release),
+      practiceCardOpacity: practiceCardReveal * (1 - release),
       ambientOpacity: 0.42 * (1 - theme),
     }
   }
@@ -172,7 +180,6 @@
   let mobileThemeSheetState = $state<MobileThemeSheetState>('waiting')
   let responsiveLayoutReady = $state(false)
   let viewportWidth = $state(1440)
-  let viewportHeight = $state(900)
   let storyStops = $state<StoryStops>({
     themeStart: 0.06,
     themeSettle: 0.2,
@@ -182,13 +189,32 @@
     practiceSettle: 0.48,
     releaseStart: 0.91,
   })
+  let readerPlacements = $state<ReaderPlacements>({
+    opening: { x: 260, y: 0, scale: 0.84 },
+    paper: { x: 0, y: 96, scale: 0.92 },
+    fitted: { x: 0, y: -24, scale: 0.69 },
+    practice: { x: -288, y: 0, scale: 0.58 },
+  })
+  let appBannerDismissed = $state(true)
+  let appBannerEntered = $state(false)
+  let appBannerZoneClear = $state(true)
+  let appBannerLeft = $state<number>()
   let frontFilmElement: HTMLDivElement | undefined
   let heroReaderStage: HTMLDivElement | undefined
+  let heroReaderMotion: HTMLDivElement | undefined
   let heroReaderShell: HTMLDivElement | undefined
   let heroReaderFrame: HTMLIFrameElement | undefined
   let desktopThemeChapterElement: HTMLElement | undefined
   let desktopThemeFooterElement: HTMLElement | undefined
   let practiceSectionElement: HTMLElement | undefined
+  let practiceShellElement: HTMLDivElement | undefined
+  let practiceIntroElement: HTMLDivElement | undefined
+  let stagePracticeElement: HTMLDivElement | undefined
+  let themeCopyElement: HTMLDivElement | undefined
+  let themeFooterElement: HTMLDivElement | undefined
+  let heroActionsElement: HTMLDivElement | undefined
+  let heroCopyElement: HTMLDivElement | undefined
+  let appBannerElement = $state<HTMLElement>()
   let mobileThemeSheetElement: HTMLElement | undefined
   let mobileThemeSheetReleaseSentinel: HTMLSpanElement | undefined
   let frameThemeStabilizeFrame: number | undefined
@@ -205,7 +231,7 @@
       storyProgress.current,
       storyStops,
       viewportWidth,
-      viewportHeight
+      readerPlacements
     )
   )
   let desktopThemeActive = $derived(
@@ -221,6 +247,13 @@
       !isMobileHero &&
       storyMotion.controlsOpacity > 0.08
   )
+  // The banner steps aside while the hero actions, the mobile theme sheet or the desktop
+  // reader stage would sit underneath it.
+  let appBannerVisible = $derived(
+    appBannerEntered &&
+      appBannerZoneClear &&
+      (isMobileHero || (storyMotion.paper < 0.02 && storyMotion.practiceOpacity < 0.02))
+  )
   let storyMotionStyle = $derived(
     [
       `--story-paper-opacity: ${storyMotion.paper.toFixed(4)}`,
@@ -233,6 +266,7 @@
       `--story-controls-opacity: ${storyMotion.controlsOpacity.toFixed(4)}`,
       `--story-controls-y: ${storyMotion.controlsY.toFixed(3)}rem`,
       `--story-practice-opacity: ${storyMotion.practiceOpacity.toFixed(4)}`,
+      `--story-practice-card-opacity: ${storyMotion.practiceCardOpacity.toFixed(4)}`,
       `--story-practice-y: ${((1 - storyMotion.practice) * 2.75).toFixed(3)}rem`,
       `--story-ambient-y: ${(storyProgress.current * -56).toFixed(3)}px`,
       `--story-reader-x: ${storyMotion.readerX.toFixed(3)}px`,
@@ -536,6 +570,11 @@
     if (readerLoaded) stabilizeFrameTheme(heroReaderFrame)
   }
 
+  function dismissAppBanner() {
+    appBannerDismissed = true
+    window.localStorage.setItem(APP_BANNER_DISMISSED_KEY, 'true')
+  }
+
   $effect(() => {
     if (!readerLoaded) return
     applyFrameTheme(heroReaderFrame, selectedTheme)
@@ -544,6 +583,9 @@
   onMount(() => {
     window.history.scrollRestoration = 'manual'
     window.scrollTo({ top: 0, behavior: 'instant' })
+    appBannerDismissed =
+      isNativeApp() || window.localStorage.getItem(APP_BANNER_DISMISSED_KEY) === 'true'
+    const appBannerEntranceTimer = window.setTimeout(() => (appBannerEntered = true), 700)
 
     const mobileHeroQuery = window.matchMedia('(max-width: 47.999rem)')
     const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
@@ -564,6 +606,8 @@
       } else {
         mobileThemeSheetState = readerBottomReachedSheet ? 'released' : 'pinned'
       }
+      // Recheck the banner zone once the sheet has moved.
+      scheduleStoryProgressSync()
     }
 
     const setupMobileThemeSheetObservers = () => {
@@ -655,8 +699,49 @@
       if (beatChanged && nextBeat === 0) tocPreviewOpen = true
     }
 
+    // Center the banner when nothing sits behind that spot. On wide screens, fall back to the
+    // hero copy's left edge, and hide it when neither spot is clear.
+    const syncAppBannerZone = () => {
+      if (
+        !appBannerElement ||
+        !heroActionsElement ||
+        !heroCopyElement ||
+        !heroReaderShell ||
+        !mobileThemeSheetElement
+      ) {
+        return
+      }
+      const bannerBottomOffset = Number.parseFloat(
+        window.getComputedStyle(appBannerElement).bottom
+      )
+      const bannerWidth = appBannerElement.offsetWidth
+      const bannerZoneTop =
+        window.innerHeight - bannerBottomOffset - appBannerElement.offsetHeight - 16
+      const blockers: HTMLElement[] = [heroActionsElement]
+      if (mobileThemeSheetState !== 'waiting') blockers.push(mobileThemeSheetElement)
+      if (!mobileHeroQuery.matches && storyMotion.readerOpacity > 0.02) {
+        blockers.push(heroReaderShell)
+      }
+      const spotIsClear = (left: number) =>
+        blockers.every((element) => {
+          const rect = element.getBoundingClientRect()
+          const reachesZone = rect.bottom > bannerZoneTop && rect.top < window.innerHeight
+          const crossesSpot = rect.right > left - 16 && rect.left < left + bannerWidth + 16
+          return !(reachesZone && crossesSpot)
+        })
+
+      const centeredLeft = (window.innerWidth - bannerWidth) / 2
+      const edgeLeft = heroCopyElement.getBoundingClientRect().left
+      const openLeft = [centeredLeft, ...(mobileHeroQuery.matches ? [] : [edgeLeft])].find(
+        spotIsClear
+      )
+      appBannerZoneClear = openLeft !== undefined
+      if (openLeft !== undefined) appBannerLeft = openLeft
+    }
+
     const syncStoryProgress = (instant = false) => {
       storyScrollFrame = undefined
+      syncAppBannerZone()
       if (!frontFilmElement) return
 
       const filmRect = frontFilmElement.getBoundingClientRect()
@@ -683,10 +768,117 @@
       storyScrollFrame = window.requestAnimationFrame(() => syncStoryProgress())
     }
 
+    // Keep the opening reader clear of the hero copy, fit it between the theme title and
+    // controls, then stack it above the practice card in the column beside the beat copy.
+    const measureReaderPlacements = () => {
+      if (
+        !heroReaderStage ||
+        !heroReaderMotion ||
+        !heroReaderShell ||
+        !heroCopyElement ||
+        !themeCopyElement ||
+        !themeFooterElement ||
+        !practiceShellElement ||
+        !practiceIntroElement ||
+        !stagePracticeElement
+      ) {
+        console.error('The reader stage could not be measured')
+        return
+      }
+
+      const readerWidth = heroReaderMotion.offsetWidth
+      const readerHeight = heroReaderShell.offsetHeight
+      const motionHeight = heroReaderMotion.offsetHeight
+      const stageTop = Number.parseFloat(window.getComputedStyle(heroReaderStage).top)
+      // The motion layer scales from its center, so its top edge moves as it shrinks.
+      const offsetForTop = (frameTop: number, scale: number) =>
+        frameTop - stageTop - (motionHeight / 2) * (1 - scale)
+      const stageRect = heroReaderStage.getBoundingClientRect()
+      const stageCenter = stageRect.left + stageRect.width / 2
+
+      const wideLayout = window.innerWidth >= 1024
+      const openingScale = wideLayout ? 0.84 : 0.9
+      const preferredOpeningX = wideLayout
+        ? clamp(window.innerWidth * 0.19, 248, 272)
+        : window.innerWidth * 0.18
+      const openingXClearOfCopy =
+        heroCopyElement.getBoundingClientRect().right +
+        24 +
+        (readerWidth * openingScale) / 2 -
+        stageCenter
+
+      const themeTitleBottom =
+        Number.parseFloat(window.getComputedStyle(themeCopyElement).top) +
+        themeCopyElement.offsetHeight
+      const themeControlsTop =
+        Number.parseFloat(window.getComputedStyle(themeFooterElement).top) - 20
+      const fittedScale = clamp(
+        Math.min(
+          window.innerWidth >= 1024 ? 0.69 : 0.74,
+          (themeControlsTop - themeTitleBottom) / readerHeight
+        ),
+        0.25,
+        1
+      )
+      const fittedTop =
+        themeTitleBottom +
+        (themeControlsTop - themeTitleBottom - readerHeight * fittedScale) / 2
+      const paperScale = 0.92
+
+      const shellRect = practiceShellElement.getBoundingClientRect()
+      const introRect = practiceIntroElement.getBoundingClientRect()
+      const shellColumnGap = Number.parseFloat(
+        window.getComputedStyle(practiceShellElement).columnGap
+      )
+      const columnWidth = Math.min(
+        introRect.left - shellRect.left - shellColumnGap,
+        40 * 16
+      )
+      const columnCenter = shellRect.left + columnWidth / 2
+      heroReaderStage.style.setProperty('--practice-column-width', `${columnWidth}px`)
+
+      // Reading offsetHeight after setting the width measures the card at its final width.
+      const cardHeight = stagePracticeElement.offsetHeight
+      const viewportEdge = clamp(window.innerHeight * 0.04, 20, 40)
+      const stackGap = clamp(window.innerHeight * 0.025, 16, 28)
+      const practiceScale = clamp(
+        Math.min(
+          columnWidth / readerWidth,
+          (window.innerHeight - viewportEdge * 2 - stackGap - cardHeight) / readerHeight
+        ),
+        0.25,
+        1
+      )
+      const stackHeight = readerHeight * practiceScale + stackGap + cardHeight
+      const stackTop = Math.max(viewportEdge, (window.innerHeight - stackHeight) / 2)
+
+      readerPlacements = {
+        opening: {
+          x: Math.max(preferredOpeningX, openingXClearOfCopy),
+          y: 0,
+          scale: openingScale,
+        },
+        paper: { x: 0, y: offsetForTop(themeTitleBottom, paperScale), scale: paperScale },
+        fitted: { x: 0, y: offsetForTop(fittedTop, fittedScale), scale: fittedScale },
+        practice: {
+          x: columnCenter - stageCenter,
+          y: offsetForTop(stackTop, practiceScale),
+          scale: practiceScale,
+        },
+      }
+      heroReaderStage.style.setProperty(
+        '--practice-card-top',
+        `${stackTop + readerHeight * practiceScale + stackGap - stageTop}px`
+      )
+      heroReaderStage.style.setProperty(
+        '--practice-card-left',
+        `${shellRect.left - stageRect.left}px`
+      )
+    }
+
     const measureStoryLayout = () => {
       storyLayoutFrame = undefined
       viewportWidth = window.innerWidth
-      viewportHeight = window.innerHeight
       if (
         !frontFilmElement ||
         !desktopThemeChapterElement ||
@@ -741,6 +933,7 @@
         practiceSettle,
         releaseStart,
       }
+      if (!mobileHeroQuery.matches) measureReaderPlacements()
       syncStoryProgress(true)
     }
 
@@ -785,6 +978,7 @@
     scheduleStoryLayoutMeasurement()
 
     return () => {
+      window.clearTimeout(appBannerEntranceTimer)
       for (const cleanup of [...activeFrameScrollRelayCleanups]) cleanup()
       readerEntryObserver?.disconnect()
       readerReleaseObserver?.disconnect()
@@ -812,7 +1006,7 @@
 </script>
 
 <svelte:head>
-  <meta name="apple-itunes-app" content={APP_BANNER_CONTENT} />
+  <meta name="apple-itunes-app" content={READER_APP_BANNER_CONTENT} />
   <title>Tikkun Reader — Torah reading practice in sync</title>
   <meta
     name="description"
@@ -922,13 +1116,13 @@
         aria-hidden="true"
       />
 
-      <div class="scroll-hero-copy">
+      <div bind:this={heroCopyElement} class="scroll-hero-copy">
         <h1 id="scroll-hero-title">Read along.<br /><span>In sync.</span></h1>
         <p class="scroll-hero-byline">A Torah-reading companion website</p>
         <p class="scroll-hero-lede">
           Choose the reading, press play, and follow every word where it appears in the Torah.
         </p>
-        <div class="scroll-hero-actions">
+        <div bind:this={heroActionsElement} class="scroll-hero-actions">
           <a class="scroll-primary-action" href={readerUrl}>
             Start practicing
           </a>
@@ -938,7 +1132,7 @@
 
       <div class="scroll-reader-track">
         <div bind:this={heroReaderStage} class="scroll-reader-stage">
-          <div class="scroll-reader-motion">
+          <div bind:this={heroReaderMotion} class="scroll-reader-motion">
             <div class="scroll-reader-stack">
               <div bind:this={heroReaderShell} class="scroll-reader-frame">
                 <div class="scroll-reader-toolbar">
@@ -1008,16 +1202,13 @@
           </section>
 
           <div
+            bind:this={stagePracticeElement}
             class="scroll-stage-practice"
             data-active-beat={activeBeat}
             aria-label="Practice walkthrough preview"
             aria-hidden={!desktopPracticeActive}
             inert={!desktopPracticeActive}
           >
-            <div class="scroll-stage-practice-heading">
-              <span aria-hidden="true">0{activeBeat + 1}</span>
-              <p>Live reader workflow</p>
-            </div>
             <div class="scroll-stage-practice-card">
               {#key activeBeat}
                 {@render practiceScene(activeBeat, 'film')}
@@ -1041,7 +1232,7 @@
         class="scroll-theme-copy-anchor"
         aria-hidden="true"
       ></span>
-      <div class="scroll-theme-copy">
+      <div bind:this={themeCopyElement} class="scroll-theme-copy">
         <h2 id="scroll-theme-title">Read it your way.</h2>
         <p>Choose the page treatment that keeps the text comfortable and your attention steady.</p>
       </div>
@@ -1053,7 +1244,7 @@
         class="scroll-theme-footer-anchor"
         aria-hidden="true"
       ></span>
-      <div class="scroll-theme-footer">
+      <div bind:this={themeFooterElement} class="scroll-theme-footer">
         <div class="scroll-theme-controls" aria-label="Reader preview theme">
           {#each previewThemes as theme (theme.value)}
             <button
@@ -1079,8 +1270,8 @@
     id="how-it-works"
     aria-labelledby="scroll-practice-title"
   >
-    <div class="scroll-practice-shell">
-      <div class="scroll-practice-intro">
+    <div bind:this={practiceShellElement} class="scroll-practice-shell">
+      <div bind:this={practiceIntroElement} class="scroll-practice-intro">
         <h2 id="scroll-practice-title">Practice without losing your place.</h2>
         <p>
           Choose an aliyah, follow the recording, and return to your place without leaving the
@@ -1187,3 +1378,48 @@
     </section>
   </section>
 </main>
+
+{#if !appBannerDismissed}
+  <aside
+    bind:this={appBannerElement}
+    class:mod-visible={appBannerVisible}
+    class="scroll-app-banner"
+    style:--app-banner-left={appBannerLeft === undefined ? undefined : `${appBannerLeft}px`}
+    aria-label="Tikkun Reader on the App Store"
+    aria-hidden={!appBannerVisible}
+    inert={!appBannerVisible}
+    out:fly={{ y: 24, duration: 200 }}
+  >
+    <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- The App Store is an external site, not an app route. -->
+    <a class="scroll-app-banner-link" href={appStoreUrl} target="_blank" rel="noopener">
+      <img
+        class="scroll-app-banner-icon"
+        src={asset('/assets/images/app-store-icon.png')}
+        alt=""
+        width="48"
+        height="48"
+      />
+      <span class="scroll-app-banner-copy">
+        <strong>Tikkun Reader</strong>
+        <span>Free on iPhone &amp; iPad</span>
+      </span>
+      <img
+        class="scroll-app-banner-badge"
+        src={asset('/assets/images/download-on-the-app-store.svg')}
+        alt="Download on the App Store"
+        width="120"
+        height="40"
+      />
+    </a>
+    <button
+      class="scroll-app-banner-close"
+      type="button"
+      aria-label="Hide the App Store banner"
+      onclick={dismissAppBanner}
+    >
+      <svg viewBox="0 0 20 20" aria-hidden="true">
+        <path d="M6 6l8 8M14 6l-8 8" />
+      </svg>
+    </button>
+  </aside>
+{/if}

@@ -51,6 +51,8 @@ const excludedPathPrefixes = [
   'tidbits/',
   'assets/images/home-ambient.jpg',
   'assets/images/home-reader-demo.jpg',
+  'assets/images/app-store-icon.png',
+  'assets/images/download-on-the-app-store.svg',
   // Legacy standalone artwork has no references in the current app or manifest.
   'assets/images/github.svg',
   'assets/images/disc-filled-rounded-square.svg',

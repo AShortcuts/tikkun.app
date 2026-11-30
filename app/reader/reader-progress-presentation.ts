@@ -2,6 +2,8 @@ export interface ReaderProgressPresentationAnchor {
   readonly line: object | null
   readonly label: string
   readonly position: number
+  /** Where the aliyah stops, when that is somewhere other than the next anchor. */
+  readonly endPosition?: number | null
 }
 
 export interface ReaderProgressPresentationSelection<
@@ -121,7 +123,14 @@ export function resolveReaderProgressPresentation<
     nextIndex += 1
   }
   const next = anchors[nextIndex]
-  const progressEndPosition = next?.position ??
+  // An aliyah with a labelled end runs to it, past the start of an aliyah that begins
+  // inside it. The aliyah the chrome names may share its start line with another one.
+  const ownEndPosition =
+    (matchingProgressIndex >= 0 && currentForChrome?.line ? currentForChrome.endPosition : null) ??
+    progressCurrent.endPosition ?? null
+  const progressEndPosition =
+    (ownEndPosition !== null && ownEndPosition > progressCurrent.position ? ownEndPosition : null) ??
+    next?.position ??
     (isLastAnchor(progressCurrent)
       ? Math.max(progressCurrent.position + 1, getScrollHeight())
       : null)

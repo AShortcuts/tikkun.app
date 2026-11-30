@@ -20,23 +20,13 @@ export function recording(aliyah: number, digest = String(aliyah).repeat(64).sli
   }
 }
 
-type TextPages = Parameters<typeof createPublishedContent>[0]['pages']
-type TextLine = TextPages[number][1][number]
-const line: TextLine = {
-  text: [['\u05d1\u05e8\u05d0\u05e9\u05d9\u05ea \u05d1\u05e8\u05d0']],
-  verses: [{ book: 1, chapter: 1, verse: 1 }],
-  aliyot: [{ standard: 1 }],
-}
-export const textWith = (changes: Partial<TextLine> = {}): TextPages => [[1, [{ ...line, ...changes }]]]
-export const pages = textWith()
-
 export const cuePath = (aliyah: number) => `audio-cues/yoni-davidov/01 beresheet/${aliyah}.json`
 export const cue = (aliyah: number, timeStart = 0) => JSON.stringify({
   audioId: `beresheet-${aliyah}`, cues: [{ timeStart, pageNumber: 1, lineIndex: 0, fragmentIndex: 0, wordIndex: 0 }],
 }, null, 2)
 
-export function publish(recordings: AudioRecording[], cues: Record<string, string>, textPages: TextPages = pages) {
-  return createPublishedContent({ narrators, recordings, pages: textPages, readCueFile: (path) => cues[path] ?? null })
+export function publish(recordings: AudioRecording[], cues: Record<string, string>) {
+  return createPublishedContent({ narrators, recordings, readCueFile: (path) => cues[path] ?? null })
 }
 
 export function memoryStore(initial: Record<string, string> = {}) {

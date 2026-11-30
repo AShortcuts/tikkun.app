@@ -179,7 +179,7 @@ test('Whole parsha stays continuous across resizes and preserves the visible wor
     expect(doc.documentElement.dataset.readerIsolated).toBeUndefined()
     expect(book.getAttribute('aria-busy')).toBeNull()
     expect(book.dataset.readerSides).toBe('one')
-    expect(getVisibleReaderFocalWord(book)?.dataset.tokenKey).toBe(focalKey)
+    expectFocalRow(book, focalKey, 'resize to phone')
   }, { timeout: 15_000 })
 }, 30_000)
 

@@ -26,6 +26,19 @@ export function getReaderFocalPointScrollTop(root: HTMLElement) {
 }
 
 /**
+ * Text above the focal line can never reach it while the reader rests at the
+ * top, so a short reading would open with a later aliyah current. The reading
+ * position is the top itself until the reader scrolls.
+ */
+export function isReaderScrolledToTop(root: HTMLElement) {
+  return root.scrollTop <= 1
+}
+
+export function getReaderPositionScrollTop(root: HTMLElement) {
+  return isReaderScrolledToTop(root) ? 0 : getReaderFocalPointScrollTop(root)
+}
+
+/**
  * Scroll and presentation code asks for this every frame. Canonical words run
  * top to bottom in document order, so bisect to the focal line and compare only
  * the words within a pixel of the nearest one; measuring every mounted word made
@@ -95,6 +108,15 @@ export function getVisibleReaderFocalWord(root: HTMLElement): HTMLElement | null
     }
   }
   return closest
+}
+
+export function getFirstVisibleReaderWord(root: HTMLElement): HTMLElement | null {
+  for (const word of root.getElementsByClassName('word') as HTMLCollectionOf<HTMLElement>) {
+    if (!word.matches(focalWordSelector)) continue
+    const rect = word.getBoundingClientRect()
+    if (rect.width && rect.height) return word
+  }
+  return null
 }
 
 const SMOOTH_SCROLL_RESTART_MS = 600

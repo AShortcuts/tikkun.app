@@ -3,9 +3,17 @@
   import UiIcon from '../../../../app/components/UiIcon.svelte'
   import { aliyahNames, passage } from './data.ts'
 
-  let { title, hebrew, back, onclose, onsettings }: {
-    title: string; hebrew: string; back: string; onclose: () => void; onsettings?: () => void
+  // desktop: the controls return when the mouse moves, and the text shows its two sides, Torah and Tikkun.
+  let { title, hebrew, back, onclose, onsettings, desktop = false }: {
+    title: string; hebrew: string; back: string; onclose: () => void; onsettings?: () => void; desktop?: boolean
   } = $props()
+  const sides = $derived(desktop ? ['Torah', 'Tikkun'] : ['Tikkun'])
+  const withoutNekudot = (word: string) => word.replace(/[\u0591-\u05C7]/g, '')
+  function showChrome() {
+    if (!desktop) return
+    chrome = true
+    scheduleHide()
+  }
 
   const words = passage.map(line => line.split(' '))
   const total = words.flat().length
@@ -42,7 +50,7 @@
   const indexed = words.map(line => line.map(word => ({ word, index: offset++ })))
 </script>
 
-<div class="reader" class:chrome-hidden={!chrome} role="presentation" onclick={toggleChrome}>
+<div class="reader" class:chrome-hidden={!chrome} class:desktop role="presentation" onclick={toggleChrome} onpointermove={showChrome}>
   <header class="reader-top" aria-hidden={!chrome}>
     <button type="button" class="reader-back" onclick={(event) => { event.stopPropagation(); onclose() }}>
       <UiIcon name="chevronLeft" /><span>{back}</span>
@@ -57,12 +65,16 @@
   </header>
 
   <main class="reader-text" dir="rtl" lang="he" aria-label={`${title} text`}>
-    {#each indexed as line, l (l)}
-      <p>
-        {#each line as item (item.index)}
-          <span class="word" class:current={item.index === current}>{item.word}</span>
+    {#each sides as side (side)}
+      <div class="side">
+        {#each indexed as line, l (l)}
+          <p>
+            {#each line as item (item.index)}
+              <span class="word" class:current={item.index === current}>{side === 'Torah' ? withoutNekudot(item.word) : item.word}</span>
+            {/each}
+          </p>
         {/each}
-      </p>
+      </div>
     {/each}
   </main>
 
@@ -115,6 +127,10 @@
     font: 400 clamp(26px, 6.6cqi, 40px)/1.75 var(--stam); text-align: center;
   }
   .reader-text p { max-width: 34ch; margin: 0 auto; }
+  /* Two sides of whole Torah lines: the type scales so the longest line fits its half of the window. */
+  .desktop .reader-text { display: grid; grid-template-columns: 1fr 1fr; gap: 5cqi; padding: 104px 4cqi 132px; font-size: clamp(15px, 1.85cqi, 34px); }
+  .desktop .reader-text p { white-space: nowrap; }
+  .desktop .reader-controls { max-width: 560px; margin: 0 auto; }
   /* Svelte drops the whitespace between the word spans, so the word gap is a margin. */
   .word { display: inline-block; margin-inline: 0.14em; padding-inline: 0.04em; border-radius: 6px; transition: background-color 120ms ease, color 120ms ease; }
   .word.current { background: var(--highlight); color: var(--highlight-ink); }

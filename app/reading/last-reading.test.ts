@@ -1,9 +1,11 @@
 import { expect, test, vi } from 'vitest'
 
 import {
+  LAST_READING_KEPT_MS,
   LAST_READING_MAX_AGE_MS,
   createLastReadingHash,
   loadEligibleLastReading,
+  loadLastReading,
   saveLastReading,
 } from './last-reading.ts'
 import { LeiningGenerator } from '../calendar-model/generator.ts'
@@ -79,7 +81,7 @@ test.each(['#/torah/parsha/noach'])(
   )
 })
 
-test('hides and clears a last reading older than forty eight hours', () => {
+test('hides a last reading older than forty eight hours and clears it after thirty days', () => {
   const storage = createStorage()
   saveLastReading(
     storage,
@@ -91,6 +93,8 @@ test('hides and clears a last reading older than forty eight hours', () => {
   )
 
   expect(loadEligibleLastReading(storage, now)).toBeNull()
+  expect(loadLastReading(storage, now)?.hash).toBe('#/torah/parsha/noach')
+  expect(loadLastReading(storage, now + LAST_READING_KEPT_MS)).toBeNull()
   expect(storage.length).toBe(0)
 })
 

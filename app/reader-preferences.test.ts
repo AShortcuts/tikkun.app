@@ -166,6 +166,7 @@ test('normalizes malformed saved fields before they reach CSS or behavior', () =
       customTextColor: '#123',
       autoScrollWithPlayback: 'false',
       disableShiftNekudotHide: 1,
+      tapTogglesNekudot: 'yes',
     })
   )
 
@@ -180,6 +181,7 @@ test('normalizes malformed saved fields before they reach CSS or behavior', () =
     customTextColor: defaultReaderPreferences.customTextColor,
     autoScrollWithPlayback: defaultReaderPreferences.autoScrollWithPlayback,
     disableShiftNekudotHide: defaultReaderPreferences.disableShiftNekudotHide,
+    tapTogglesNekudot: defaultReaderPreferences.tapTogglesNekudot,
   })
   expect(() => applyReaderPreferences(preferences)).not.toThrow()
 })

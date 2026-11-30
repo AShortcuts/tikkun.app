@@ -125,7 +125,8 @@ test('builds one sorted immutable snapshot with current anchor semantics', () =>
   expect(Object.isFrozen(snapshot)).toBe(true)
   expect(Object.isFrozen(snapshot.anchors)).toBe(true)
   expect(snapshot.anchors.every(Object.isFrozen)).toBe(true)
-  expect(fixture.querySelectorAll).toHaveBeenCalledOnce()
+  // One query finds the lines where aliyot start and one finds the labelled ends.
+  expect(fixture.querySelectorAll).toHaveBeenCalledTimes(2)
   expect(fixture.rootRect).toHaveBeenCalledOnce()
   expect(fixture.lineRects.every((measure) => measure.mock.calls.length === 1)).toBe(
     true
