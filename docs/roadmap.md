@@ -81,7 +81,7 @@ Planned and shelved work, collected 2026-11-02. Items are grouped by area, not r
 ## Checks still to run
 
 - Safari print retests, and printing on a real printer.
-- On an iPhone: tapping a word during playback no longer flashes the previous word, and auto-scroll follows the tap (native seek change, 2026-11-24). The change is JavaScript only, so it reaches the app as a web update once it is committed and pushed. As of 2026-11-29 it is still uncommitted.
+- On an iPhone: tapping a word during playback no longer flashes the previous word, and auto-scroll follows the tap. The first fix (2026-11-24) shipped in web release v2026.11-r4 and did not solve it. A second fix (2026-11-29, uncommitted) holds the tapped word's start time while the iOS engine reloads the recording and through the position it then reports, which iOS rounds to 1/600 s and so can land up to 1.7 ms before the word (73% of cue start times round down). Both fixes are JavaScript only and reach the app as web updates.
 - On an iPhone: the release setup, the browser focal center, keeping the screen awake during playback, a 1.1 phone installing the next web update, and the App Store Update Prompt's link.
 
 ## Torah text to verify by hand

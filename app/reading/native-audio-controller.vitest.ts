@@ -113,3 +113,24 @@ test('a seek reports its target immediately and ignores stale positions until th
   callbacks.get('stateChanged')?.({ ...stale, revision: stale.revision + 3, currentTime: 9.4 })
   expect(controller.currentTime).toBe(9.4)
 })
+
+test('a seek holds its target while the recording reloads and through the reloaded position rounding just below it', async () => {
+  const { controller, session, bridge, emit, callbacks } = harness()
+  await controller.loadSession(session)
+  const playing = await emit({ currentTime: 3, paused: false })
+  // The engine reloads the recording, then reports positions in 1/600 s steps.
+  const target = 7.4374
+  const rounded = Math.round(target * 600) / 600
+  expect(rounded).toBeLessThan(target)
+  vi.mocked(bridge.seek).mockImplementationOnce(async () => ({ ...playing, revision: playing.revision + 1, currentTime: target, phase: 'loading' }))
+  controller.seek(target)
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  expect(controller.currentTime).toBe(target)
+  callbacks.get('stateChanged')?.({ ...playing, revision: playing.revision + 2, currentTime: rounded, phase: 'ready' })
+  expect(controller.currentTime).toBe(target)
+  callbacks.get('stateChanged')?.({ ...playing, revision: playing.revision + 3, currentTime: target + 0.05, phase: 'ready' })
+  expect(controller.currentTime).toBe(target + 0.05)
+  // Once playback has passed the target, earlier native positions are reported as they are.
+  callbacks.get('stateChanged')?.({ ...playing, revision: playing.revision + 4, currentTime: 2, phase: 'ready' })
+  expect(controller.currentTime).toBe(2)
+})

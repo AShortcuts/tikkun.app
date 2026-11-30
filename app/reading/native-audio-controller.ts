@@ -4,6 +4,13 @@ import { EventEmitter } from '../event-emitter.ts'
 import { getNativePlayback, parseNativePlaybackState, type NativePlaybackPlugin, type NativePlaybackState } from '../platform/native-playback.ts'
 import { AudioController, type ActiveAudioSession, type AudioControllerEvents, type PlaybackController } from './audio-controller.ts'
 
+/**
+ * After a seek, the iOS engine reloads the recording and reports positions in
+ * 1/600 s steps, so a word's start can come back up to about 1.7 ms early. A
+ * reported time this close below the seek target still counts as the target.
+ */
+const NATIVE_SEEK_SETTLE_SECONDS = 0.005
+
 // Published recordings use native playback. Microphone/blob authoring sessions
 // retain the existing browser implementation and never enter the native bridge.
 export class NativeAudioController extends EventEmitter<AudioControllerEvents> implements PlaybackController {
@@ -15,6 +22,8 @@ export class NativeAudioController extends EventEmitter<AudioControllerEvents> i
   private state: NativePlaybackState | null = null
   // Position the Reader asked for while the bridge has not yet answered the seek.
   private seekTarget: number | null = null
+  // The bridge has answered the seek, so the engine is reloading or has reloaded the recording.
+  private seekAnswered = false
   private failure: Error | null = null
   private rate = 1
   private destroyed = false
@@ -100,6 +109,7 @@ export class NativeAudioController extends EventEmitter<AudioControllerEvents> i
     this.activeSession = null
     this.state = null
     this.seekTarget = null
+    this.seekAnswered = false
     this.failure = null
     this.web.clearSession()
     this.useWeb = false
@@ -149,13 +159,15 @@ export class NativeAudioController extends EventEmitter<AudioControllerEvents> i
     if (this.useWeb) { this.web.seek(time); return }
     const id = this.id
     if (!id) return
-    // Native state keeps reporting the pre-seek position until the bridge answers, which
-    // would briefly highlight and scroll to the wrong word. Report the target right away.
+    // Native state keeps reporting the pre-seek position until the bridge answers, and the
+    // reloaded recording can then report a time just before the target. Either would briefly
+    // highlight and scroll to the previous word, so the target is reported until playback reaches it.
     this.seekTarget = time
+    this.seekAnswered = false
     if (this.state) this.accept({ ...this.state, currentTime: time })
     this.background(this.command(id, async () => {
       try { return await this.bridge.seek({ sessionID: id, time }) }
-      finally { if (this.seekTarget === time) this.seekTarget = null }
+      finally { if (this.seekTarget === time) this.seekAnswered = true }
     }))
   }
 
@@ -232,7 +244,7 @@ export class NativeAudioController extends EventEmitter<AudioControllerEvents> i
   private accept(value: unknown) {
     let state = parseNativePlaybackState(value)
     if (this.destroyed || !this.id || state.sessionID !== this.id || this.useWeb) return
-    if (this.seekTarget !== null) state = { ...state, currentTime: this.seekTarget }
+    if (this.seekTarget !== null) state = this.settleSeek(state, this.seekTarget)
     if (!this.activeSession?.segments[state.segmentIndex]) throw new Error('Native playback returned an invalid segment')
     const previous = this.state
     if (previous && state.revision < previous.revision) return
@@ -248,6 +260,20 @@ export class NativeAudioController extends EventEmitter<AudioControllerEvents> i
     }
     this.emit('time-updated', { currentTime: state.currentTime })
     this.emit('frame-updated', { currentTime: state.currentTime })
+  }
+
+  /**
+   * Reports the seek target until the reloaded recording plays from it. A ready engine
+   * reporting a time well away from the target has moved on, for example from the lock screen.
+   */
+  private settleSeek(state: NativePlaybackState, target: number): NativePlaybackState {
+    if (!this.seekAnswered || state.phase !== 'ready') return { ...state, currentTime: target }
+    if (state.currentTime < target && target - state.currentTime <= NATIVE_SEEK_SETTLE_SECONDS) {
+      return { ...state, currentTime: target }
+    }
+    this.seekTarget = null
+    this.seekAnswered = false
+    return state
   }
 
   private report(value: unknown) {
