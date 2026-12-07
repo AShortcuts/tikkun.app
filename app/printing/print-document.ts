@@ -7,9 +7,12 @@ import { compareRefs } from '../calendar-model/ref-utils.ts'
 import type { ReaderPagePresentation } from '../reader-presentation.ts'
 import { findDivineNames, replacePrintDivineNames } from './print-divine-names.ts'
 import { joinReadingTitle, printColumnNumbers, printDetailsTitles } from './print-details.ts'
+import hebrewNumeral from '../hebrew-numeral.ts'
 
 /** Match at 0% Scaling shows only the bare columns and cannot print. */
 const hiddenByScaling = (options: PrintOptions) => options.layout === 'match' && options.scaling === 0
+/** Space a dotted column-turn line takes between two Torah columns on one Match sheet. */
+const COLUMN_TURN_HEIGHT = 28
 
 function createBook(options: PrintOptions) {
   const book = document.createElement('div')
@@ -160,7 +163,10 @@ function newSheet(root: HTMLElement, options: PrintOptions, pageIndex: number, m
   sacredNotice.className = 'paper-sacred-notice'
   sacredNotice.lang = 'en'
   sacredNotice.dir = 'ltr'
-  sacredNotice.textContent = 'The text on this page contains sacred literature. Please do not deface or discard.'
+  // One sentence per line; the space between them keeps copied text readable.
+  sacredNotice.append(
+    element('span', '', 'The text on this page contains sacred literature.'), ' ',
+    element('span', '', 'Please do not deface or discard.'))
   if (!options.removeCredits) footer.append(signature)
   if (options.pageNumbers) footer.append(pageNumber)
   footer.append(sacredNotice)
@@ -301,6 +307,21 @@ export async function renderPrintDocument(root: HTMLElement, options: PrintOptio
   const firstPageExtra = mastheadExtraHeight(root, options, masthead)
   // Page 1 gives the masthead's extra height back from its text area.
   const textHeight = () => paper.height - 164 - (pageCount === 0 ? firstPageExtra : 0)
+  // Match prints each Torah column as its own section. A column that fits in the space left on
+  // the current sheet continues there, after a dotted line marking the column turn.
+  let openSheet: { body: HTMLElement, remaining: number, column: number } | undefined
+  const appendSlice = (body: HTMLElement, section: HTMLElement, scale: number, offset: number, sliceHeight: number) => {
+    const slice = element('div', 'paper-slice')
+    slice.style.height = `${sliceHeight}px`
+    const copyBook = createBook(options)
+    copyBook.append(section.cloneNode(true))
+    copyBook.style.marginLeft = `${(paper.width - 96 - stage.getBoundingClientRect().width * scale) / 2}px`
+    copyBook.style.transform = `scale(${scale}) translateY(${-offset}px)`
+    slice.append(copyBook)
+    body.append(slice)
+    body.style.height = `${(parseFloat(body.style.height) || 0) + sliceHeight}px`
+    return copyBook
+  }
   for (const section of stage.querySelectorAll<HTMLElement>('.tikkun-page')) {
     applyReaderPageLayout(section, presentation)
     if (options.sides === 'one') {
@@ -330,9 +351,35 @@ export async function renderPrintDocument(root: HTMLElement, options: PrintOptio
         : section.getBoundingClientRect().width
       exceedsWidth ||= contentWidth * scale > paper.width - 96 + 0.5
     }
+    const column = Number(section.querySelector<HTMLElement>('[data-page-number]')?.dataset.pageNumber)
     const breakPoints = options.layout === 'match'
       ? [...section.querySelectorAll('tr')].map(row => row.getBoundingClientRect().bottom - sectionTop)
       : [...new Set([...section.querySelectorAll<HTMLElement>(`${options.sides === 'one' ? `.reader-text-side.mod-${options.form}` : '[data-reader-canonical="true"]'} .word`)].map(word => word.getBoundingClientRect().bottom - sectionTop))]
+    if (openSheet && scale > 0 && openSheet.remaining >= COLUMN_TURN_HEIGHT + height * scale) {
+      // The next column in the scroll is a short scroll on; a later one means rolling to it.
+      const next = column === openSheet.column + 1
+      const label = { en: `${next ? 'Next column' : 'Roll to column'} ${column}`, he: `${next ? 'עמוד' : 'גלול לעמוד'} ${hebrewNumeral(column)}` }
+      // Two-sided prints repeat the label over each side, so it reads on either half once folded.
+      const turn = element('div', 'paper-column-turn', ...Array.from({ length: options.sides === 'two' ? 2 : 1 }, () =>
+        element('div', 'paper-column-turn-half', ...bilingualPair(label))))
+      turn.setAttribute('aria-hidden', 'true')
+      // Each half spans one printed column, so its label sits centered over that column.
+      const bodyBox = openSheet.body.getBoundingClientRect()
+      const columns = [...openSheet.body.querySelectorAll<HTMLElement>(options.sides === 'one' ? `.reader-text-side.mod-${options.form}` : '.reader-text-side')]
+        .slice(0, options.sides === 'one' ? 1 : 2).map(side => side.getBoundingClientRect()).sort((a, b) => a.left - b.left)
+      const halves = [...turn.children] as HTMLElement[]
+      columns.forEach((box, index) => {
+        halves[index].style.position = 'absolute'
+        halves[index].style.left = `${box.left - bodyBox.left}px`
+        halves[index].style.width = `${box.width}px`
+      })
+      openSheet.body.append(turn)
+      openSheet.body.style.height = `${parseFloat(openSheet.body.style.height) + COLUMN_TURN_HEIGHT}px`
+      appendSlice(openSheet.body, section, scale, 0, height * scale)
+      openSheet.remaining -= COLUMN_TURN_HEIGHT + height * scale
+      openSheet.column = column
+      continue
+    }
     let offset = 0
     while (offset < height - 1) {
       const availableHeight = textHeight()
@@ -340,15 +387,11 @@ export async function renderPrintDocument(root: HTMLElement, options: PrintOptio
       const end = height - offset <= capacity ? height : Math.max(offset, ...breakPoints.filter(point => point > offset && point <= offset + capacity))
       if (end <= offset) throw new Error('This content is too large for a page. Reduce Scaling or use Shrink to fit.')
       const body = newSheet(root, options, pageCount++, masthead)
-      const copyBook = createBook(options)
-      const copy = section.cloneNode(true) as HTMLElement
-      copyBook.append(copy)
-      copyBook.style.marginLeft = `${(paper.width - 96 - stage.getBoundingClientRect().width * scale) / 2}px`
-      copyBook.style.transform = `scale(${scale}) translateY(${-offset}px)`
-      body.style.height = `${Math.min(availableHeight, (end - offset) * scale)}px`
-      body.append(copyBook)
+      const sliceHeight = Math.min(availableHeight, (end - offset) * scale)
+      const copyBook = appendSlice(body, section, scale, offset, sliceHeight)
       alignColumnHeadings(body, copyBook, options)
       alignFooter(body, copyBook, options)
+      openSheet = options.layout === 'match' ? { body, remaining: availableHeight - sliceHeight, column } : undefined
       offset = end
     }
   }

@@ -29,7 +29,7 @@ test('leaves other names, ordinary words, and similar personal names unchanged',
 
 test('finds names left after substitution from their pointing', () => {
   expect(findDivineNames(words('וַיֹּ֣אמֶר יְהוָ֗ה אֱלֹהִים֙')).map(name => name.respelled)).toEqual([true, true])
-  for (const name of ['אֵֽל־שַׁדַּ֔י', 'וְאֵ֣ת שַׁדַּ֔י', 'אֲדֹנָ֤י', 'לַֽאדֹנָי֙', 'אֵ֣ל עֶלְי֔וֹן', 'הָאֵ֖ל', 'מֵאֵ֨ל אָבִ֜יךָ', 'זֶ֤ה אֵלִי֙', 'וְזִמְרָ֣ת יָ֔הּ', 'אֶֽהְיֶ֖ה אֲשֶׁ֣ר אֶֽהְיֶ֑ה']) {
+  for (const name of ['אֵֽל־שַׁדַּ֔י', 'וְאֵ֣ת שַׁדַּ֔י', 'אֲדֹנָ֤י', 'לַֽאדֹנָי֙', 'אֵ֣ל עֶלְי֔וֹן', 'הָאֵ֖ל', 'מֵאֵ֨ל אָבִ֜יךָ', 'זֶ֤ה אֵלִי֙', 'וְזִמְרָ֣ת יָ֔הּ']) {
     expect(unrespelled(name).length, name).toBeGreaterThan(0)
   }
   for (const word of ['שָׂדַ֣י', 'אֲדֹנִ֣י', 'אֲדֹנַ֗י', 'אֶל־מֹשֶׁ֔ה', 'אֵלַ֔י', 'אֵ֣לֶּה', 'יְהוּדָ֗ה', 'וְאֶהְיֶ֥ה', 'שָׁדַ֖יִם', 'אלה אל שדי']) {
@@ -58,4 +58,12 @@ test('finds the scroll-form word for each part of a maqaf group', () => {
   const [el, shaddai] = findDivineNames([{ tokenKey: '1:0:0:0', text: 'אֵֽל־שַׁדַּ֔י', ref: at(1, 17, 1), scrollWords: [{ tokenKey: '1:0:0:0', text: 'אל' }, { tokenKey: '1:0:0:1', text: 'שדי' }] }])
   expect(el.scrollTarget).toEqual({ tokenKey: '1:0:0:0', breakBeforeLetters: [1] })
   expect(shaddai.scrollTarget).toEqual({ tokenKey: '1:0:0:1', breakBeforeLetters: [1, 2] })
+})
+
+test('counts אֶהְיֶה as the Name only in Shemot 3:14', () => {
+  expect(names('אֶֽהְיֶ֖ה אֲשֶׁ֣ר אֶֽהְיֶ֑ה', at(2, 3, 14))).toEqual(['אֶהְיֶה', 'אֶהְיֶה'])
+  expect(findDivineNames(words('אֶֽהְיֶ֖ה', at(2, 3, 14)))[0].breakBeforeLetters).toEqual([1, 2, 3])
+  // "I will be with you" and "I will be with your mouth" use the same word in its ordinary sense.
+  expect(names('כִּֽי־אֶהְיֶ֣ה עִמָּ֔ךְ', at(2, 3, 12))).toEqual([])
+  expect(names('אֶֽהְיֶ֣ה עִם־פִּ֔יךָ', at(2, 4, 12))).toEqual([])
 })

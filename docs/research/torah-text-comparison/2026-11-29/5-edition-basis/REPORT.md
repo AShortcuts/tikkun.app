@@ -16,7 +16,7 @@ The comparison works best with three labels for editorial provenance and one for
 
 ### Direct checks on the Hebrew
 
-I compared the accent identities in the [ArtScroll XML](<local files: Codex/2026-10-01/can-you-find-any-code-or/outputs/ArtScroll Resources/Content/Library/XML/Chumash/original>) verse and word elements after Unicode NFD normalization, the Chabad chapter pages, and the printed signs in Yaakov Schneider’s table. The Koren and Breuer readings below come from Schneider’s table, page 91, items 2, 4, 5, 7 and 15. His copies include Koren 5747, Breuer/Mosad Harav Kook 5748 (he also checked Horev 5758), the Venetian facsimile, Heidenheim 1818, a 1909 Letteris printing and a 1926 Ginsburg printing. [Schneider, *Megadim* 32, pp. 87–95](https://kitveyet.herzog.ac.il/vtc/tvunot/mega32_schneider.pdf#page=5)
+I compared the accent identities in the [ArtScroll XML](<local files: ArtScroll Library/ArtScroll Resources/Content/Library/XML/Chumash/original>) verse and word elements after Unicode NFD normalization, the Chabad chapter pages, and the printed signs in Yaakov Schneider’s table. The Koren and Breuer readings below come from Schneider’s table, page 91, items 2, 4, 5, 7 and 15. His copies include Koren 5747, Breuer/Mosad Harav Kook 5748 (he also checked Horev 5758), the Venetian facsimile, Heidenheim 1818, a 1909 Letteris printing and a 1926 Ginsburg printing. [Schneider, *Megadim* 32, pp. 87–95](https://kitveyet.herzog.ac.il/vtc/tvunot/mega32_schneider.pdf#page=5)
 
 | Verse and word | Stone app and Chabad chapter | Koren and Heidenheim | Breuer | Sources for Stone and Chabad |
 |---|---|---|---|---|

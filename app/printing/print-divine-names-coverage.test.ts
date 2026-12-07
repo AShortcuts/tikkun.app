@@ -39,5 +39,6 @@ test('finds every reviewed name without a substitute spelling in the Torah', () 
     counts[name] = (counts[name] ?? 0) + 1
   }
   // 44 of the Torah's 71 pointed אֵל are the name; the other 27 are Beit-El, "these", "in my power", other gods and Lael.
-  expect(counts).toEqual({ אל: 43, אלי: 1, אדני: 18, שדי: 9, אהיה: 7, יה: 2 })
+  // Ehyeh counts only in Shemot 3:14; its other four uses mean "I will be".
+  expect(counts).toEqual({ אל: 43, אלי: 1, אדני: 18, שדי: 9, אהיה: 3, יה: 2 })
 })

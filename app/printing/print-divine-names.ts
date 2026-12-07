@@ -35,6 +35,9 @@ function pointedLetters(word: string): Letter[] {
 
 const verseKey = ({ b, c, v }: RefWithScroll) => `${b}:${c}:${v}`
 
+/** Shemot 3:14, where all three אֶהְיֶה are the Name. */
+const EHYEH_VERSE = '2:3:14'
+
 // Every אֵל in the Torah was reviewed in context. These verses use the word
 // in its ordinary sense; the unpointed spelling identifies the word.
 const ordinaryElVerses = new Map([
@@ -76,7 +79,8 @@ function nameInSegment(segment: Segment, previous: string, next: string) {
       && (plain.endsWith('אל') || lamed.points.includes('\u05B4'))
       && !isOrdinaryEl(plain, previous, next, segment.ref))
     ?? named(/^()יה$/u, ([yud, hey]) => yud.points.includes('\u05B8') && hey.points.includes('\u05BC'))
-    ?? named(/^()אהיה$/u, ([aleph]) => aleph.points.includes('\u05B6'))
+    // Ehyeh is the Name only in the burning-bush verse; elsewhere it means "I will be".
+    ?? named(/^()אהיה$/u, ([aleph]) => aleph.points.includes('\u05B6') && verseKey(segment.ref) === EHYEH_VERSE)
 }
 
 export type PrintSourceWord = {

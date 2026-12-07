@@ -45,6 +45,15 @@ html, body { margin: 0; padding: 0; background: transparent; }
 /* Pages are cut from one long column, so the body clips top and bottom; the sides stay
    open so pasuk numbers can sit in the margin. */
 .paper-body { position: relative; overflow-x: visible; overflow-y: clip; width: 100%; }
+/* Each slice shows one stretch of a column; several can share a Match sheet. */
+.paper-slice { position: relative; overflow-x: visible; overflow-y: clip; }
+/* Where one Torah column ends and the next begins on the same sheet. */
+.paper-column-turn { position: relative; height: 28px; font: 12px/1 'Crimson Pro', Georgia, serif; color: #737782; white-space: nowrap; }
+.paper-column-turn-half { top: 0; height: 100%; display: flex; align-items: center; gap: 10px; min-width: 0; }
+.paper-column-turn-half::before, .paper-column-turn-half::after { content: ''; flex: 1; min-width: 12px; border-top: 1.5px dotted #9a9ea7; }
+.paper-column-turn [lang='en'] { font-style: italic; }
+.paper-column-turn [lang='he'] { font-family: 'Frank Ruhl Libre', 'Noto Sans Hebrew UI', serif; font-weight: 700; font-size: 11px; }
+.paper-column-turn .masthead-slash { margin: 0 4px; color: #9a9ea7; }
 .paper-footer { position: absolute; left: 48px; bottom: 16px; width: calc(var(--paper-width) - 96px); transform-origin: bottom left; display: grid; grid-template-columns: 1fr auto 1fr; align-items: end; gap: 16px; direction: ltr; color: #9699a2; font-family: 'Noto Sans Hebrew UI', sans-serif; }
 .paper-signature { grid-column: 1; display: flex; align-items: center; gap: 8px; }
 .paper-signature-text { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
@@ -53,7 +62,8 @@ html, body { margin: 0; padding: 0; background: transparent; }
 .paper-signature a { color: inherit; font-size: 10px; line-height: 12px; text-decoration: none; }
 .paper-signature a:hover { text-decoration: underline; }
 .paper-number { grid-column: 2; font-size: 11px; line-height: 12px; }
-.paper-sacred-notice { grid-column: 3; justify-self: end; max-width: 300px; margin: 0; color: #737782; text-align: right; font-size: 10px; line-height: 14px; }
+.paper-sacred-notice { grid-column: 3; justify-self: end; margin: 0; color: #737782; text-align: right; font-size: 10px; line-height: 14px; }
+.paper-sacred-notice > span { display: block; white-space: nowrap; }
 .print-book { transform-origin: top left; }
 .measurement-stage { position: absolute; left: 48px; top: 112px; visibility: hidden; pointer-events: none; }
 .print-book .tikkun-page { width: 100% !important; margin: 0 !important; padding: 0 !important; border: 0 !important; font-size: var(--print-font-size) !important; --match-line-height: 1.4em; --verse-column-width: 0px; --aliyah-column-width: 0px; --verse-gutter-text-gap: 0px; --aliyah-gutter-gap: 0px; --line-side-balance-width: 0px; --match-divider-offset: 0px; --reader-two-side-gap: 28px; --reading-verse-rail-width: 0px; }

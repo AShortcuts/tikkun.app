@@ -476,51 +476,51 @@ export const publicAliyotByParsha: Readonly<
   "miketz": [
     {
       "number": 1,
-      "audioId": null,
-      "cueStatus": "empty",
-      "expectedTokenCount": null,
+      "audioId": "miketz-1",
+      "cueStatus": "cued",
+      "expectedTokenCount": 165,
       "readerHash": "#/torah/parsha/miketz/1-41-1"
     },
     {
       "number": 2,
-      "audioId": null,
-      "cueStatus": "empty",
-      "expectedTokenCount": null,
+      "audioId": "miketz-2",
+      "cueStatus": "cued",
+      "expectedTokenCount": 275,
       "readerHash": "#/torah/parsha/miketz/1-41-15"
     },
     {
       "number": 3,
-      "audioId": null,
-      "cueStatus": "empty",
-      "expectedTokenCount": null,
+      "audioId": "miketz-3",
+      "cueStatus": "cued",
+      "expectedTokenCount": 173,
       "readerHash": "#/torah/parsha/miketz/1-41-39"
     },
     {
       "number": 4,
-      "audioId": null,
-      "cueStatus": "empty",
-      "expectedTokenCount": null,
+      "audioId": "miketz-4",
+      "cueStatus": "cued",
+      "expectedTokenCount": 256,
       "readerHash": "#/torah/parsha/miketz/1-41-53"
     },
     {
       "number": 5,
-      "audioId": null,
-      "cueStatus": "empty",
-      "expectedTokenCount": null,
+      "audioId": "miketz-5",
+      "cueStatus": "cued",
+      "expectedTokenCount": 457,
       "readerHash": "#/torah/parsha/miketz/1-42-19"
     },
     {
       "number": 6,
-      "audioId": null,
-      "cueStatus": "empty",
-      "expectedTokenCount": null,
+      "audioId": "miketz-6",
+      "cueStatus": "cued",
+      "expectedTokenCount": 180,
       "readerHash": "#/torah/parsha/miketz/1-43-16"
     },
     {
       "number": 7,
-      "audioId": null,
-      "cueStatus": "empty",
-      "expectedTokenCount": null,
+      "audioId": "miketz-7",
+      "cueStatus": "cued",
+      "expectedTokenCount": 273,
       "readerHash": "#/torah/parsha/miketz/1-43-30"
     }
   ],

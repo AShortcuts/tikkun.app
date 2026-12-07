@@ -409,3 +409,36 @@ test('Cmd or Ctrl+P inside Print presses Print…', async () => {
   expect(required(doc, '.dialog-footer .primary').getAttribute('title')).toMatch(/^Print \((⌘P|Ctrl\+P)\)$/)
   printed.mockRestore()
 })
+
+test('Match without surrounding text continues the next Torah column on the same sheet after a dotted turn', async () => {
+  frame = document.createElement('iframe')
+  frame.style.cssText = 'width:1280px;height:900px'
+  frame.src = '/reader/#/run/2026-12-26:shacharis,main/1-50-23'
+  document.body.append(frame)
+  await vi.waitFor(() => expect(frame?.contentDocument?.querySelector('.tikkun-book .word')).not.toBeNull(), { timeout: 15000 })
+  const doc = frame.contentDocument!
+  frame.contentWindow!.dispatchEvent(new KeyboardEvent('keydown', { key: 'p', ctrlKey: true, bubbles: true, cancelable: true }))
+  await vi.waitFor(() => expect(doc.querySelector('.preview-region[aria-busy="false"]')).not.toBeNull(), { timeout: 15000 })
+  const paper = required<HTMLIFrameElement>(doc, '.document-wrap iframe').contentDocument!
+  const button = (text: string) => [...doc.querySelectorAll<HTMLButtonElement>('.print-workspace button')].find(button => button.textContent?.trim().startsWith(text))!
+  button('Match').click()
+  await vi.waitFor(() => expect(paper.querySelector('.print-book[data-reader-layout="match"]')).not.toBeNull())
+  const surrounding = [...doc.querySelectorAll<HTMLLabelElement>('.toggle-row')].find(row => row.textContent?.includes('Show surrounding text'))!.querySelector('input')!
+  if (surrounding.checked) surrounding.click()
+  // Vayechi's Maftir ends one line into column 61, so it fits on one sheet below column 60.
+  await vi.waitFor(() => expect(paper.querySelectorAll('.paper-sheet')).toHaveLength(1))
+  const sheet = required(paper, '.paper-sheet')
+  expect(sheet.querySelectorAll('.paper-slice')).toHaveLength(2)
+  expect(sheet.querySelectorAll('.paper-column-turn')).toHaveLength(1)
+  // Each half of the fold carries the bilingual label.
+  expect([...sheet.querySelectorAll('.paper-column-turn-half')].map(half => half.textContent)).toEqual(['Next column 61/עמוד סא', 'Next column 61/עמוד סא'])
+  const columns = [...sheet.querySelectorAll<HTMLElement>('.paper-slice')].map(slice => {
+    const words = [...slice.querySelectorAll<HTMLElement>('.word[data-print-selected="true"]')]
+    return [...new Set(words.map(word => word.dataset.pageNumber))]
+  })
+  expect(columns).toEqual([['60'], ['61']])
+  surrounding.click()
+  // Whole columns are kept with surrounding text, so each still gets its own sheet.
+  await vi.waitFor(() => expect(paper.querySelectorAll('.paper-sheet')).toHaveLength(2))
+  expect(paper.querySelector('.paper-column-turn')).toBeNull()
+})
