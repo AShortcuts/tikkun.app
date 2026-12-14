@@ -1,8 +1,9 @@
 import type { LeiningRun } from '../calendar-model/model-types.ts'
 import { publishNativePractice } from '../platform/native-practice.ts'
 import type { RefWithScroll } from '../ref.ts'
-import { isReaderHash } from '../view-model/navigation/reader-hash.ts'
-import { generateUrl } from '../view-model/navigation/url-parser.ts'
+import { isReaderHash, runIdentity } from '../view-model/navigation/reader-hash.ts'
+import { containsRef } from '../calendar-model/ref-utils.ts'
+import { generateAliyahUrl, generateUrl } from '../view-model/navigation/url-parser.ts'
 import { semanticParshaUrlForLeining } from '../view-model/navigation/parsha-routes.ts'
 import {
   createPersistedJsonStore,
@@ -39,6 +40,7 @@ export type LastReadingInput = Omit<LastReading, 'savedAt'>
 /** Two positions name the same place when their link or their parsha and aliyah match. */
 export function isSameReadingPlace(saved: LastReadingInput, current: LastReadingInput | null) {
   if (!current) return false
+  if (runIdentity(saved.hash) !== runIdentity(current.hash)) return false
   return saved.hash === current.hash || (
     saved.parshaName === current.parshaName &&
     (saved.aliyahLabel ?? '') === (current.aliyahLabel ?? '')
@@ -46,6 +48,10 @@ export function isSameReadingPlace(saved: LastReadingInput, current: LastReading
 }
 
 export function createLastReadingHash(run: LeiningRun, initialRef?: RefWithScroll) {
+  if (run.leining.weekday && initialRef) {
+    const aliyah = run.aliyot.find(entry => containsRef(entry, initialRef))
+    return aliyah?.index ? generateAliyahUrl(run, aliyah.index, initialRef) : generateUrl(run)
+  }
   if (run.scroll === 'esther') {
     return semanticParshaUrlForLeining(run.leining, initialRef) ?? generateUrl(run, initialRef)
   }

@@ -30,6 +30,11 @@ export function isReaderHash(hash: unknown): hash is string {
   )
 }
 
+/** The same word can be bookmarked in more than one scheduled service. */
+export function runIdentity(hash?: string) {
+  return hash?.startsWith('#/run/') ? hash.split('/')[2] : undefined
+}
+
 export function isSemanticParshaHash(hash: unknown) {
   return (
     typeof hash === 'string' &&

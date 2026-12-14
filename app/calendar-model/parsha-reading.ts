@@ -4,11 +4,15 @@ import { listTorahBooks } from '../components/torah-reference.ts'
 import { toAliyahIndex, toLeiningAliyah } from './hebcal-conversions.ts'
 import { LeiningInstanceId, LeiningRunType, type ParshaReading } from './model-types.ts'
 
-export function createParshaReading(slug: string, names: string | string[]): ParshaReading {
+export function createParshaReading(slug: string, names: string | string[], weekday = false): ParshaReading {
   const source = getLeyningForParsha(names)
+  const divisions = weekday ? source.weekday : source.fullkriyah
+  if (!divisions) throw new Error(`Missing aliyot for ${slug}`)
   const englishName = slug === 'beresheet' ? listTorahBooks()[0].label : source.name.en
   const reading: ParshaReading = {
     kind: 'parsha',
+    pointedTitle: source.name.he,
+    ...(weekday && { weekday }),
     slug,
     title: {
       en: slug === 'vezot-haberacha' ? 'Vezot Haberacha' : `Parshat ${englishName}`,
@@ -19,11 +23,11 @@ export function createParshaReading(slug: string, names: string | string[]): Par
     runs: [],
   }
   reading.runs = [{
-    id: `parsha:${slug},main`,
+    id: `${weekday ? 'weekday' : 'parsha'}:${slug},main`,
     leining: reading,
     type: LeiningRunType.Main,
     scroll: 'torah',
-    aliyot: Object.entries(source.fullkriyah).map(([index, aliyah]) =>
+    aliyot: Object.entries(divisions).map(([index, aliyah]) =>
       toLeiningAliyah(aliyah, toAliyahIndex(index))
     ),
   }]

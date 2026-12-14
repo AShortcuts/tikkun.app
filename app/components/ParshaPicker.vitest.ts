@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { tick } from 'svelte'
 import '../../css/master.css'
 
 import { LeiningGenerator } from '../calendar-model/generator.ts'
@@ -47,6 +48,97 @@ afterEach(() => {
   document.body.replaceChildren()
   vi.restoreAllMocks()
   vi.useRealTimers()
+})
+
+function mobilePicker() {
+  compactLibrarySupported = true
+  vi.setSystemTime(new Date(2026, 11, 14, 10))
+  const navigate = vi.fn()
+  const picker = mountPicker({ navigate })
+  async function click(selector: string) {
+    const target = picker.querySelector<HTMLElement>(selector)
+    if (!target) throw new Error(`Missing Library control ${selector}`)
+    target.click()
+    await tick()
+  }
+  return { picker, navigate, click }
+}
+
+test('mobile Library retains the reading shortcuts and returns from a book to the selected date', async () => {
+  const { picker, click } = mobilePicker()
+  expect(picker.querySelectorAll('.mobile-coming-up a')).toHaveLength(3)
+  expect(picker.querySelector('.mobile-coming-up a')?.getAttribute('href')).toBe('#/next')
+  expect(picker.querySelectorAll('.mobile-library-destination[data-mobile-book]')).toHaveLength(5)
+  expect(picker.querySelector('.reading-calendar .reading')).toBeNull()
+  await click('[data-day="2026-12-17"]')
+  await click('[data-mobile-book="1"]')
+  expect(picker.querySelector('.mobile-schedule')?.hasAttribute('hidden')).toBe(true)
+  expect(picker.querySelector('.mobile-library-back')?.textContent).toContain('Books')
+  await click('.mobile-parsha-list .mobile-parsha-aliyah-toggle')
+  expect(picker.querySelector('.mobile-parsha-list .is-expanded h3')?.textContent).toBe('Choose Aliyah')
+  await click('.mobile-library-back')
+  expect(picker.querySelector('.mobile-schedule')?.hasAttribute('hidden')).toBe(false)
+  expect(picker.querySelector('[data-day="2026-12-17"]')?.getAttribute('aria-pressed')).toBe('true')
+})
+
+test('Coming Up toggles a date and its reading together in week and month views', async () => {
+  const { picker, click } = mobilePicker()
+  const today = '[data-day="2026-12-14"][aria-current="date"]'
+  const pressed = () => picker.querySelector('[data-day][aria-pressed=true]')
+  const details = () => picker.querySelector('.reading-calendar .reading')
+  expect(pressed()).toBeNull()
+  await click(today)
+  expect(pressed()).toBe(picker.querySelector(today))
+  expect(details()).not.toBeNull()
+  await click(today)
+  expect(pressed()).toBeNull()
+  expect(details()).toBeNull()
+  await click('.reading-calendar .expand')
+  await click('[data-day="2026-12-17"]')
+  await click('[data-day="2026-12-17"]')
+  expect(pressed()).toBeNull()
+  expect(details()).toBeNull()
+  expect(picker.querySelectorAll('[data-day]')).toHaveLength(31)
+})
+
+test('mobile Coming Up expands in place and opens the chosen dated aliyah', async () => {
+  const { picker, navigate, click } = mobilePicker()
+  const selected = () => picker.querySelector('[data-day][aria-pressed=true]')?.getAttribute('data-day')
+  expect(picker.querySelectorAll('[data-day]')).toHaveLength(7)
+  await click('[data-day="2026-12-17"]')
+  await click('.reading-calendar .expand')
+  expect(picker.querySelectorAll('[data-day]')).toHaveLength(31)
+  expect(selected()).toBe('2026-12-17')
+  await click('[data-day="2026-12-15"]')
+  expect(picker.querySelector('.reading-calendar')?.textContent).toContain('No Torah reading')
+  await click('.reading-calendar .next')
+  expect(selected()).toBe('2026-12-17')
+  await click('[data-day="2026-12-12"]')
+  await click('.services button:nth-child(2)')
+  await click('.reading-calendar .expand')
+  expect(selected()).toBe('2026-12-12')
+  expect(picker.querySelector('.full-choices h3')?.textContent).toContain('Dec 19')
+  await click('.short-choices a:nth-child(2)')
+  expect(navigate).toHaveBeenCalledWith('#/run/2026-12-12:mincha,main/1-44-21/aliyah/2')
+})
+
+test('mobile books keep the calendar visible and disclose matching weekday capsules', async () => {
+  const { picker, navigate, click } = mobilePicker()
+  await click('[data-mobile-book="1"]')
+  await click('.mobile-parsha-aliyah-toggle')
+  const links = (group: string) => Array.from(
+    picker.querySelectorAll(`.mobile-aliyah-choices .${group}-choices a`),
+    link => link.textContent
+  )
+  expect(links('full')).toHaveLength(8)
+  expect(links('short')).toHaveLength(0)
+  await click('.mobile-aliyah-choices .disclosure button')
+  expect(links('short')).toEqual(links('full').slice(0, 3))
+  await click('.mobile-aliyah-choices .explain')
+  expect(picker.textContent).toContain('preceding Shabbat')
+  expect(picker.querySelectorAll('[data-day]')).toHaveLength(7)
+  await click('.mobile-aliyah-choices .short-choices a')
+  expect(navigate).toHaveBeenCalledWith('#/run/weekday:beresheet,main/1-1-1/aliyah/1')
 })
 
 test('opens a nested aliyah flyout for a double portion', () => {

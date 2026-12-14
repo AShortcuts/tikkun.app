@@ -1,16 +1,15 @@
 /** @fileoverview Contains generic helper functions (not related to hebcal or leining types) */
 
 export function toISODateString(date: Date) {
-  const minutesOffset = date.getTimezoneOffset()
-  const millisecondsOffset = minutesOffset * 60 * 1000
-  const local = new Date(+date - millisecondsOffset)
-  return local.toISOString().substring(0, 10)
+  if (!Number.isFinite(+date)) throw new RangeError('Invalid calendar date')
+  const year = String(date.getFullYear()).padStart(4, '0')
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
 }
 export function fromISODateString(str: string) {
-  const date = new Date(str)
-  const minutesOffset = date.getTimezoneOffset()
-  const millisecondsOffset = minutesOffset * 60 * 1000
-  return new Date(+date + millisecondsOffset)
+  // Resolve local midnight directly. The UTC offset can change during the day.
+  return new Date(`${str}T00:00:00`)
 }
 
 export function last<T>(array: ArrayLike<T>) {

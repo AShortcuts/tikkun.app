@@ -99,6 +99,14 @@ test.each([{ label: '' }])('rejects malformed persisted bookmark fields: %o', (o
   expect(storage.getItem(BOOKMARKS_STORAGE_KEY)).not.toBeNull()
 })
 
+test('the same word can be saved independently for weekday, Mincha and full parsha reading', () => {
+  const storage = createStorage()
+  const hashes = ['#/run/2026-12-14:shacharis,main', '#/run/2026-12-12:mincha,main', '#/torah/parsha/vayigash']
+  saveBookmarks(storage, hashes.map((hash, index) =>
+    createBookmark({ hash, label: 'Vayigash', tokenKey: '1:0:0:1', createdAt: index + 1 })))
+  expect(loadBookmarks(storage).map(entry => entry.hash)).toEqual(hashes.reverse())
+})
+
 test('saves bookmarks newest first', () => {
   const storage = createStorage()
   saveBookmarks(storage, [

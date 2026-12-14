@@ -93,7 +93,6 @@
   function measureStrips(selector: string): Strip[] {
     const origin = book.getBoundingClientRect()
     // Temporary measurement groups; only the resulting rectangles are reactive.
-    // eslint-disable-next-line svelte/prefer-svelte-reactivity
     const rows = new Map<Element, { left: number; right: number; top: number; bottom: number }[]>()
     for (const word of page.querySelectorAll<HTMLElement>(selector)) {
       const side = word.closest('.reader-reading-page-side') ?? word.closest('.reader-text-side') ?? page

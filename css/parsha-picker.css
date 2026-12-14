@@ -902,6 +902,10 @@
     height: 1.15rem;
   }
 
+  .mobile-schedule {
+    min-width: 0;
+  }
+
   .mobile-coming-up {
     display: grid;
     grid-auto-columns: minmax(8.5rem, 1fr);
@@ -1140,6 +1144,9 @@
   }
 
   .mobile-aliyah-groups {
+    margin: 0;
+    min-width: 0;
+    border: 0;
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(4.5rem, 1fr));
     gap: 0.25rem;
@@ -1163,43 +1170,6 @@
   .mobile-aliyah-groups button.is-active {
     background: var(--reader-focus-color);
     color: white;
-  }
-
-  .mobile-aliyah-links {
-    display: grid;
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-    gap: 0.38rem;
-  }
-
-  .mobile-aliyah-links a {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    grid-column: span 2;
-    min-height: 2.6rem;
-    padding: 0.6rem 0.72rem;
-    border: 1px solid color-mix(in srgb, var(--mobile-parsha-text-color) 28%, transparent);
-    border-radius: 999px;
-    color: var(--mobile-parsha-text-color);
-    font-size: 0.75rem;
-    line-height: 1.25;
-    text-align: center;
-    text-decoration: none;
-    transition:
-      background-color var(--reader-motion-color) var(--reader-ease-standard),
-      border-color var(--reader-motion-color) var(--reader-ease-standard),
-      transform var(--reader-motion-fast) var(--reader-ease-out);
-  }
-
-  /* Three capsules per row; a short final row stretches to the full width
-     (for example שביעי and מפטיר side by side). */
-  .mobile-aliyah-links a:nth-child(3n + 1):nth-last-child(2),
-  .mobile-aliyah-links a:nth-child(3n + 2):last-child {
-    grid-column: span 3;
-  }
-
-  .mobile-aliyah-links a:nth-child(3n + 1):last-child {
-    grid-column: 1 / -1;
   }
 
   .mobile-simple-reading-list a {

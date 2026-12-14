@@ -1,0 +1,14 @@
+#!/bin/sh
+# Fast, offline, read-only gate. Run it before reporting code work as done.
+# Slow checks (browser, device, full build, dependency audit) belong in script/verify.
+cd "$(dirname "$0")/.." || exit 1
+status=0
+step() {
+  echo "== $*"
+  "$@" || status=1
+}
+
+# verify:quick runs the type check, the lint ratchet (npm run lint) and the Node tests side by side.
+step npm run --silent verify:quick
+
+exit $status

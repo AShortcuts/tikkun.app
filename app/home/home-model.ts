@@ -1,7 +1,8 @@
 import { findRecordingForRun } from '../audio/recording-lookup.ts'
 import type { AudioRecording } from '../audio/types.ts'
 import { aliyahLabel } from '../calendar-model/aliyah-label.ts'
-import { LeiningRunType, readingTitle, type LeiningInstance } from '../calendar-model/model-types.ts'
+import { LeiningRunType, type LeiningInstance } from '../calendar-model/model-types.ts'
+import { englishLeiningTitle } from '../calendar-model/english-leining-title.ts'
 import renderLeiningTitle from '../components/render-leining-title.ts'
 import { aliyahRef, countsAsPracticed, localDay, type PracticeLog } from '../practice/practice-log.ts'
 import type { RecordingArrival } from '../practice/recording-arrivals.ts'
@@ -54,7 +55,7 @@ export function upcomingReadings(
     readings.push({
       runId: run.id,
       hash: generateUrl(run),
-      english: readingTitle(leining).en.replace(/^Parshat\s+/i, ''),
+      english: englishLeiningTitle(leining).replace(/^Parshat\s+/i, ''),
       hebrew: renderLeiningTitle(leining, { forCalendar: true }),
       date: startOfDay(leining.date.date),
       daysAway,
@@ -63,7 +64,7 @@ export function upcomingReadings(
         index: aliyah.index,
         label: aliyahLabel(aliyah.index, run, 'en'),
         hash: generateUrl(run, aliyah.start),
-        ref: aliyahRef(aliyah.start),
+        ref: aliyahRef(aliyah.start, leining.weekday ? run.id : undefined),
         recordingId: findRecordingForRun({ narratorId, run, aliyahIndex: aliyah.index, recordings })?.id ?? null,
       }]),
     })

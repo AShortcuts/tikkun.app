@@ -206,7 +206,7 @@ export function createRecordingSession(
     const previous = overlapRecording(run, aliyahIndex)
     const aliyah = run.aliyot.find(entry => entry.index === aliyahIndex)
     const passage = !options.recordingMode && !authoring.isActive() && run.scroll === 'torah' && aliyah
-      ? options.passages?.peek(aliyah, options.getNarratorId()) : undefined
+      ? options.passages?.peek(aliyah, options.getNarratorId(), run.leining.weekday) : undefined
     return {
       recording,
       overlapRecording: previous,
@@ -237,7 +237,7 @@ export function createRecordingSession(
     if (options.passages && run.scroll === 'torah' && !useAuthoringPlan && !options.recordingMode && recordingOverride === undefined) {
       const aliyah = run.aliyot.find(entry => entry.index === target.aliyahIndex)
       if (!aliyah) return null
-      const resolution = await options.passages.resolve(aliyah, options.getNarratorId())
+      const resolution = await options.passages.resolve(aliyah, options.getNarratorId(), run.leining.weekday)
       if (!isCurrent(lifetime)) return null
       const complete = resolution.problem === null || resolution.problem === 'incomplete-cues'
       if (!complete) audioController.pause()

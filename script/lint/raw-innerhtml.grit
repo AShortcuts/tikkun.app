@@ -1,0 +1,11 @@
+engine biome(1.0)
+language js(typescript, jsx)
+
+JsAssignmentExpression() as $assign where {
+    $assign <: r"(?s).*\.innerHTML\s*\+?=.*",
+    register_diagnostic(
+        span = $assign,
+        message = "raw-innerhtml: assignment to innerHTML. Use textContent, DOM builders, or the shared escape helper.",
+        severity = "warn"
+    )
+}

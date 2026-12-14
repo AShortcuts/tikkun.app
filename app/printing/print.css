@@ -66,6 +66,10 @@
 .print-workspace .hint, .print-workspace .page-summary { font-size: 13px; color: var(--print-muted); line-height: 1.45; margin: 5px 0 0; }
 .print-workspace .hint bdi { white-space: nowrap; }
 .print-workspace .page-summary { font-size: 13px; margin-top: 4px; }
+.print-workspace .scaling-heading { display: flex; align-items: center; justify-content: space-between; }
+.print-workspace .max-fit { min-height: 34px; padding: 5px 12px; border: 1px solid var(--print-rule); border-radius: 8px; background: var(--print-control); color: var(--print-accent); }
+.print-workspace .max-fit:disabled { color: var(--print-muted); cursor: default; }
+.print-workspace .font-size-option .max-fit { margin-inline-start: auto; }
 .print-workspace .scaling-control { display: flex; gap: 12px; align-items: center; }
 .print-workspace .scaling-control input { flex: 1; width: 100%; accent-color: var(--print-accent); }
 .print-workspace .scaling-control output { min-width: 44px; text-align: right; }

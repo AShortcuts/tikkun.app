@@ -1,0 +1,11 @@
+engine biome(1.0)
+language js(typescript, jsx)
+
+JsLabeledStatement() as $statement where {
+    $statement <: r"^\$:[\s\S]*",
+    register_diagnostic(
+        span = $statement,
+        message = "no-legacy-reactive: this is a Svelte 4 reactive statement. Use $derived or $effect.",
+        severity = "error"
+    )
+}

@@ -4,9 +4,13 @@ import {
   requirePersistedJsonMutation,
   type PersistedJsonRevision,
 } from '../persistence/persisted-state.ts'
-import { isReaderHash } from '../view-model/navigation/reader-hash.ts'
+import { isReaderHash, runIdentity } from '../view-model/navigation/reader-hash.ts'
 
 export const BOOKMARKS_STORAGE_KEY = 'tikkun.bookmarks'
+
+export function bookmarkKey(tokenKey: string, hash: string) {
+  return `${runIdentity(hash) ?? ''}/${tokenKey}`
+}
 
 export interface ReaderBookmark {
   id: string
@@ -142,10 +146,10 @@ export function saveBookmarks(
     if (
       !isReaderBookmark(bookmark) ||
       bookmarkIds.has(bookmark.id) ||
-      tokenKeys.has(bookmark.tokenKey)
+      tokenKeys.has(bookmarkKey(bookmark.tokenKey, bookmark.hash))
     ) return true
     bookmarkIds.add(bookmark.id)
-    tokenKeys.add(bookmark.tokenKey)
+    tokenKeys.add(bookmarkKey(bookmark.tokenKey, bookmark.hash))
     return false
   })) {
     throw new TypeError('Cannot persist invalid or duplicate reader bookmarks')

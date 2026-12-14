@@ -29,6 +29,7 @@ export {
 const SEARCH_WINDOW_HEBREW_YEARS = 10
 
 function routeSpecForLeining(leining: ReadingInstance) {
+  if (leining.weekday) return null
   if (leining.kind === 'parsha') return routeSpecByCanonicalSlug.get(leining.slug) ?? null
   if (
     leining.id === LeiningInstanceId.Megillah &&
@@ -174,8 +175,15 @@ export function parshaReadingForLeining(leining: ReadingInstance) {
   return createParshaReading(spec.canonicalSlug, names)
 }
 
+export function weekdayReading(slug: string) {
+  const names = hebcalNamesBySlug.get(slug)
+  return names ? createParshaReading(slug, names, true) : null
+}
+
 /** Resolves internal reading identities without interpreting a parsha as a date. */
 export function resolveReadingRun(generator: LeiningGenerator, id: string): LeiningRun | null {
+  const weekday = /^weekday:([a-z0-9-]+),main$/.exec(id)
+  if (weekday) return weekdayReading(weekday[1])?.runs[0] ?? null
   const match = /^parsha:([a-z0-9-]+),main$/.exec(id)
   return match ? resolveParshaRun(generator, match[1])?.run ?? null : generator.parseId(id)
 }

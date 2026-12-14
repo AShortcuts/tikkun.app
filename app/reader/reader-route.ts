@@ -1,6 +1,7 @@
 import type { CalendarSettings } from '../calendar-settings.ts'
 import { LeiningGenerator } from '../calendar-model/generator.ts'
 import type createParshaPicker from '../components/ParshaPicker.ts'
+import type { CalendarSelection } from '../components/mobile-calendar.ts'
 import PageNotFoundPage from '../components/PageNotFoundPage.ts'
 import { mountCueAnalyticsRoute } from '../components/cue-analytics-route.ts'
 import type { MountScope } from '../lifecycle/mount.ts'
@@ -339,7 +340,8 @@ export function createReaderRoute(
 
   const openPicker = (
     returnView: 'not-found' | null = null,
-    { animate = false, focusSearch = !animate }: PickerOpenOptions = {},
+    { animate = false, focusSearch = !animate, initialSelection }:
+      PickerOpenOptions & { initialSelection?: CalendarSelection } = {},
     preview = false
   ) => {
     pickerReturnFocus =
@@ -368,12 +370,13 @@ export function createReaderRoute(
         const nextPicker = createPicker(options.createGenerator(), {
           calendarSettings: options.getCalendarSettings(),
           animateOnOpen,
-          onCalendarSettingsChange: (settings) => {
+          initialSelection,
+          onCalendarSettingsChange: (settings, selection) => {
             options.updateCalendarSettings(settings)
             if (!picker) return
             const nextReturnView = pickerReturnView
             closePicker()
-            openPicker(nextReturnView)
+            openPicker(nextReturnView, selection ? { initialSelection: selection, focusSearch: false } : {})
           },
           navigate: (hash) => {
             navigate(hash, {

@@ -1,8 +1,7 @@
 import { writable } from 'svelte/store'
 
 // A release that is ready while the Reader is still opening installs behind the opening
-// doors. At every other moment the update prompt offers it, and a return after a break
-// offers it again.
+// doors. After opening, only installed apps offer a prompt. Regular tabs stay quiet.
 export const UPDATE_BREAK_MS = 30 * 60_000
 // How long the opening doors wait for a release that is still downloading at launch.
 export const OPENING_HOLD_MS = 1500

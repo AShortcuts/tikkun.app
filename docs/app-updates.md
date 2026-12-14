@@ -79,14 +79,15 @@ the old directory while installed apps still read it.
 
 ## Automatic Apply
 
-Added 2026-11-30. An update applies on its own only where the user cannot see a reload. Everywhere else the **Update available** pill offers it, as before.
+The Reader can apply a web update automatically while its opening doors are closed. Once the Reader opens, regular browser tabs stay quiet. Only installed apps show the **Update available** capsule.
 
-- **Website, while the Reader opens.** A release that is ready or still downloading while the opening doors are closed installs behind them. The update counts as one more loading step, so the aleph keeps filling under its usual rules and the caption reads **Updating…**. The page reloads behind the doors, the new page continues the same fill and caption, and the doors open on the new version about 1 second later than usual. The doors wait at most 1.5 seconds for a release that is still downloading; after that they open and the pill offers the release once it is ready. `src/app.html` restores the fill and caption before the first paint from a mark saved in session storage.
-- **iPhone app, at a cold launch.** A release staged earlier installs during launch, as before. The opening doors are not held for one.
-- **Back after 30 minutes or more.** The website checks for a newer service worker, which an open tab or Home Screen app otherwise does only when it loads a page. Both the website and the iPhone app show the pill again if a release is ready, even after **Later**. Nothing reloads.
-- **Every other moment**, including opening another reading: the pill and Settings.
+- **Browser or Home Screen launch.** The doors wait up to 1.5 seconds for an update already downloading. If it is ready in time, the aleph keeps filling with **Updating…** underneath. The page reloads behind the doors. `src/app.html` restores the fill and caption before the first paint so the same animation continues.
+- **Regular browser tab.** If the release misses that opening, it can apply at the next Reader launch. The browser can also activate a waiting service worker once all tabs using the old one have closed. Tikkun takes no action on exit.
+- **Home Screen app.** If a release is ready after opening, the capsule offers **Apply** and **Later**.
+- **Native iPhone app.** A staged release installs at cold launch. Releases found while the app is running use the capsule.
+- **Back after 30 minutes or more.** Browser tabs and Home Screen apps check for a new release. Only the Home Screen and native apps repeat the offer for a waiting release after **Later**. Nothing reloads on return.
 
-Nothing installs behind the doors while audio plays, recording or cue editing is active, or a download is queued or running; the Reader reports this through `setReaderIdleCheck`. If the install behind the doors fails, the doors open and the pill offers the release. The timings are in `app/updates/auto-update.ts`.
+Playback, recording, cue editing and queued or active downloads prevent automatic activation through `setReaderIdleCheck`. If activation fails, the doors open. Only the Home Screen app offers the waiting web update. Timings are in `app/updates/auto-update.ts`.
 
 Automatic reloads on return from a break and on opening another reading were tried and removed the same day: the reading visibly blanked or redrew.
 

@@ -1,0 +1,17 @@
+#!/bin/sh
+# Release checks: a checkpointed secret scan of Git history, then the fast gate, the type-aware lint rule,
+# browser and phone tests, the build and the dependency audit. Takes minutes.
+cd "$(dirname "$0")/.." || exit 1
+# Git apps and schedulers start scripts without the shell's PATH, so the Homebrew folders are added here.
+PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+scan_history() (
+  helper="$HOME/.codex/maintainability/bin/gitleaks_history.py"
+  if [ -f "$helper" ]; then
+    python3 "$helper"
+  else
+    GOMAXPROCS=2 GOMEMLIMIT=768MiB gitleaks git . --redact --no-banner
+  fi
+)
+echo "== scan_history"
+scan_history || exit 1
+exec npm run verify:release

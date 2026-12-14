@@ -13,7 +13,7 @@ import {
   isValidScrollPageNumber,
 } from '../../location.ts'
 import { isOrdinaryShabbatReading, ScrollViewModel } from '../scroll-view-model.ts'
-import { generateParshaUrl, parshaReadingForLeining, resolveParshaRun } from './parsha-routes.ts'
+import { generateParshaUrl, parshaReadingForLeining, resolveParshaRun, resolveReadingRun } from './parsha-routes.ts'
 
 export type AppRoute =
   | {
@@ -38,7 +38,7 @@ export type ParseUrlOptions = {
 
 /** Generates a URL that points to the beginning of a specific run. */
 export function generateUrl(run: LeiningRun, initialRef?: RefWithScroll) {
-  if (run.leining.kind === 'parsha') return generateParshaUrl(run.leining.slug, initialRef)
+  if (run.leining.kind === 'parsha' && !run.leining.weekday) return generateParshaUrl(run.leining.slug, initialRef)
   if (!initialRef) return `#/run/${run.id}`
 
   return `#/run/${run.id}/${initialRef.b}-${initialRef.c}-${initialRef.v}`
@@ -96,7 +96,7 @@ const pathHandlers: Record<
     const referencePath = parseAliyahReferencePath(pathParts)
     if (!referencePath) return null
     const { ref, aliyahIndex } = referencePath
-    const run = generator.parseId(runId)
+    const run = runId.startsWith('weekday:') ? resolveReadingRun(generator, runId) : generator.parseId(runId)
     if (!run) return null
     if (!hasScrollData(run.scroll)) return { view: 'not-found' }
     const initialRef = refFromPath(ref, run.scroll)

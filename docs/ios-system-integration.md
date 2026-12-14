@@ -9,15 +9,16 @@ See the [listing history](../metadata/README.md) for delivery evidence and the [
 ## User Behavior
 
 - Home Screen gallery: **Parsha & Practice**, small and medium sizes, iOS 17+.
-- Small shows the next Shabbat reading. Medium adds a separate Continue link to
+- Small defaults to the next Shabbat reading. Medium adds a separate Continue link to
   the user's current practice reading; without a saved reading it offers the
   upcoming Shabbat reading. A festival on Shabbat shows that festival's reading.
 - Shortcuts: **Get Upcoming Readings**, iOS 16+, configurable count 1 through 5.
   Returns names, dates, services and Torah verse references as text and a spoken
   dialog, without opening the app. Verse references are not full verse text.
 - Both use the app's Israel/Diaspora setting and existing Ashkenazi calendar.
-  Upcoming means today onward, including Shabbat and special days. Regular
-  Monday/Thursday readings are not in the app's schedule and are not added here.
+  Upcoming means today onward, including Shabbat and special days. The optional
+  all-readings schedule adds Monday, Thursday and Shabbat Mincha. In that mode
+  the widget takes the first upcoming Torah service. Library controls await design selection.
 - Dates advance at local civil midnight, not sunset. Audio remains separately
   downloadable; neither system feature downloads recordings.
 
@@ -31,7 +32,7 @@ See the [listing history](../metadata/README.md) for delivery evidence and the [
   hand-edit the generated resource or maintain a second Swift calendar.
 - `ios/TikkunSystem/` owns JavaScriptCore execution, schedule decoding and shared
   practice persistence. Its bundle works offline without the Capacitor WebView.
-- App Group `group.com.adamn.tikkunreader` stores `calendar.israel` and
+- App Group `group.com.adamn.tikkunreader` stores `calendar.israel`, `calendar.allReadings` and
   `practice.reading`. The shared UserDefaults privacy manifest accompanies it.
 - `app/platform/native-practice.ts` publishes native-only state updates through
   `TikkunPracticePlugin`. Existing last-reading checkpoints update practice as

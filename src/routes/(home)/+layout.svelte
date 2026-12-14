@@ -11,7 +11,7 @@
 </svelte:head>
 
 <div class="prototype-scroll-story">
-  <!-- eslint-disable-next-line svelte/no-at-html-tags -- Static design contract must survive the production build. -->
+  <!-- biome-ignore lint/nursery/noSvelteAtHtmlTags: Static design contract must survive the production build. -->
   {@html `<!--
     THESIS: Practice stays connected to the Torah page; this refuses a generic feature-card landing page.
     OWN-WORLD: Near-black reading space, Lora display type, Noto Sans Hebrew controls, blue actions, hairline structure, and one white paper chapter.

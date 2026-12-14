@@ -33,6 +33,14 @@ test('loads persisted calendar settings', () => {
   expect(loadCalendarSettings(storage)).toEqual({ israel: true })
 })
 
+test('the expanded schedule is optional and persists with region', () => {
+  const storage = createMemoryStorage()
+  saveCalendarSettings({ israel: true, allReadings: true }, storage)
+  expect(loadCalendarSettings(storage)).toEqual({ israel: true, allReadings: true })
+  saveCalendarSettings({ israel: true, allReadings: false }, storage)
+  expect(loadCalendarSettings(storage)).toEqual({ israel: true })
+})
+
 test('uses defaults for malformed JSON and replaces it on the next save', () => {
   const log = vi.spyOn(console, 'error').mockImplementation(() => {})
   const storage = createMemoryStorage()

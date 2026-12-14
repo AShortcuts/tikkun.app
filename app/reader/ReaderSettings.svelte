@@ -49,6 +49,7 @@
     offlineRecording,
     openMedia,
     openPrint,
+    preview,
     toggle,
     connect,
   }: ReaderSettingsComponentProps = $props()
@@ -58,6 +59,16 @@
   }
 
   let preferences = $state(readPreferences())
+  let previewEnabled = $state(false)
+  let changingPreview = $state(false)
+
+  async function changePreview(input: HTMLInputElement) {
+    if (!preview) return
+    changingPreview = true
+    await preview.change(input.checked)
+    input.checked = previewEnabled = preview.enabled()
+    changingPreview = false
+  }
   let offlineSnapshot = $state<OfflineTorahDownloadSnapshot>({
     supported: false,
     phase: 'checking',
@@ -750,6 +761,7 @@
         : null
     returnFocus = requestedReturnFocus ?? activeElement ?? toggle
     flushSync(() => {
+      previewEnabled = preview?.enabled() ?? false
       isOpen = true
     })
     keepPaneInViewport()
@@ -1228,6 +1240,29 @@
         aria-label="More settings"
       >
         <h3 class="settings-panel-title">More</h3>
+        {#if preview}
+          <section class="settings-section">
+            <h4 class="settings-section-title">Experimental</h4>
+            <label class="settings-field mod-checkbox mod-switch">
+              <span class="settings-field-copy">
+                <span class="settings-field-label">My Space</span>
+                <span class="settings-field-helper" id="my-space-description">
+                  Try the new home screen, Library and Settings on this device.
+                </span>
+              </span>
+              <input
+                type="checkbox"
+                role="switch"
+                aria-label="My Space"
+                aria-checked={previewEnabled}
+                aria-describedby="my-space-description"
+                checked={previewEnabled}
+                disabled={changingPreview}
+                onchange={(event) => changePreview(event.currentTarget)}
+              />
+            </label>
+          </section>
+        {/if}
 
         {#if openPrint}
           <section class="settings-section settings-action-row">

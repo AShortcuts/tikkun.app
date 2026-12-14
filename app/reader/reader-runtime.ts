@@ -161,6 +161,7 @@ import {
 import { parseTokenKey } from '../reader/token-position.ts'
 import {
   BookmarkStorageError,
+  bookmarkKey,
   checkpointFromBookmark,
   createBookmark,
   loadBookmarksState,
@@ -227,9 +228,8 @@ import {
   type AudioRecording,
 } from '../audio/types.ts'
 import { readingTitle, type LeiningRun } from '../calendar-model/model-types.ts'
-import { buildParshaPickerModel, type ParshaPickerModel } from '../components/parsha-picker-model.ts'
-import { applyMySpacePreviewParameter, isMySpacePreviewOn, setMySpacePreview } from '../home/home-access.ts'
-import type { HomeShell } from '../home/home-shell.ts'
+import { buildParshaPickerModel } from '../components/parsha-picker-model.ts'
+import { createPreviewController } from '../home/preview-controller.ts'
 import { localDay } from '../practice/practice-log.ts'
 import { trackReaderPractice } from '../practice/reader-practice.ts'
 import { syncRecordingArrivals } from '../practice/recording-arrivals.ts'
@@ -357,11 +357,11 @@ export function startReaderRuntime({
     const aliyah = run.aliyot.find(entry => entry.index === aliyahIndex)
     if (!aliyah || run.scroll !== 'torah' || recordingMode.enabled || cueAuthoringGlobal?.isActive()) return undefined
     const narrator = readerPreferences.narratorId
-    const state = passages.peek(aliyah, narrator)
+    const state = passages.peek(aliyah, narrator, run.leining.weekday)
     const key = `${run.id}:${aliyahIndex}:${narrator}`
     if (state.problem === 'checking' && !pendingPassages.has(key)) {
       pendingPassages.add(key)
-      void passages.resolve(aliyah, narrator).then(() => {
+      void passages.resolve(aliyah, narrator, run.leining.weekday).then(() => {
         pendingPassages.delete(key)
         if (readerPlaybackGlobal) { syncReaderPlaybackChrome(); invalidateReaderPosition() }
       }, error => {
@@ -393,7 +393,7 @@ export function startReaderRuntime({
   let readerRouteGlobal: ReaderRoute | null = null
   let lastReadingPromptGlobal: LastReadingPrompt | null = null
   let commandPaletteGlobal: LazyCommandPalette | null = null
-  let homeShellGlobal: HomeShell | null = null
+  let preview: ReturnType<typeof createPreviewController> | undefined
   let offlineRecordingPromptGlobal: OfflineRecordingPrompt | null = null
   let bookmarks: ReaderBookmark[] = []
   let bookmarkRevision: PersistedJsonRevision | null = null
@@ -1081,9 +1081,12 @@ export function startReaderRuntime({
     const tokenKey = word?.dataset.tokenKey
     if (!word || !tokenKey) return
 
-    const existing = bookmarks.find((bookmark) => bookmark.tokenKey === tokenKey)
+    const canonicalKey = canonicalVisibleTokenKey(word) ?? tokenKey
+    const hash = getBookmarkHashForTokenKey(canonicalKey)
+    const key = bookmarkKey(tokenKey, hash)
+    const existing = bookmarks.find(item => bookmarkKey(item.tokenKey, item.hash) === key)
     if (existing) {
-      const nextBookmarks = bookmarks.filter((bookmark) => bookmark.tokenKey !== tokenKey)
+      const nextBookmarks = bookmarks.filter(bookmark => bookmark !== existing)
       if (!persistBookmarks(nextBookmarks)) return
       bookmarks = nextBookmarks
       trackAnalytics('bookmark_change', { action: 'remove' })
@@ -1093,9 +1096,7 @@ export function startReaderRuntime({
     }
 
     const session = readerPlaybackGlobal?.snapshot().session
-    const canonicalKey = canonicalVisibleTokenKey(word) ?? tokenKey
     const cue = readerPlaybackGlobal?.cueForToken(canonicalKey)
-    const hash = getBookmarkHashForTokenKey(canonicalKey)
     const bookmark = createBookmark({
       hash,
       label: currentTokenForm(word) === 'annotated' ? getTokenLabel(canonicalKey) : word.textContent?.trim() || getTokenLabel(canonicalKey),
@@ -1105,7 +1106,7 @@ export function startReaderRuntime({
     })
     const nextBookmarks = [
       bookmark,
-      ...bookmarks.filter((item) => item.tokenKey !== tokenKey),
+      ...bookmarks,
     ]
     if (!persistBookmarks(nextBookmarks)) return
     bookmarks = nextBookmarks
@@ -1150,15 +1151,15 @@ export function startReaderRuntime({
   function getReaderControlsState(
     tokenKey = getReaderFocalWord()?.dataset.tokenKey ?? null
   ): ReaderControlsState {
-    const isBookmarked = Boolean(
-      tokenKey && bookmarks.some((bookmark) => bookmark.tokenKey === tokenKey)
-    )
+    const shareHash = currentShareHash()
+    const isBookmarked = Boolean(tokenKey && bookmarks.some(item =>
+      item.tokenKey === tokenKey && bookmarkKey(tokenKey, item.hash) === bookmarkKey(tokenKey, shareHash)))
     return {
       bookmarkAvailable: Boolean(tokenKey),
       bookmarked: isBookmarked,
       annotationsEnabled,
       aliyahNavigationAvailable: isAliyahRailRouteAvailable(),
-      shareAvailable: isReaderHash(currentShareHash()),
+      shareAvailable: isReaderHash(shareHash),
     }
   }
 
@@ -1299,16 +1300,8 @@ export function startReaderRuntime({
       openSettings: () => readerSettingsGlobal?.open(),
       isCueAuthoringUnlocked: () => cueAuthoringLoaderGlobal?.isUnlocked() ?? false,
       openCueAuthoring: () => cueAuthoringLoaderGlobal?.open(),
-      isMySpacePreviewOn: () => isMySpacePreviewOn(browserLocalStorage),
-      toggleMySpacePreview: () => {
-        try {
-          setMySpacePreview(browserLocalStorage, !isMySpacePreviewOn(browserLocalStorage))
-          location.reload()
-        } catch (error) {
-          console.error('Could not change the My Space preview switch', error)
-          showPersistenceNotice('The My Space preview could not be changed in this browser.')
-        }
-      },
+      isMySpacePreviewOn: () => preview?.enabled() ?? false,
+      toggleMySpacePreview: () => { if (preview) void preview.change(!preview.enabled()) },
       currentReading: () => {
         const activeDisplay = readerDisplaySessionGlobal?.capture()
         if (!activeDisplay) return null
@@ -1714,7 +1707,7 @@ export function startReaderRuntime({
         const aliyah = run?.aliyot.find((candidate) => candidate.index === item.target.aliyahIndex)
         if (!aliyah) return 'none'
         // A pending coverage check is not evidence that cues are absent.
-        const resolution = await passages.resolve(aliyah, readerPreferences.narratorId)
+        const resolution = await passages.resolve(aliyah, readerPreferences.narratorId, run?.leining.weekday)
         if (resolution.cueComplete) return 'published'
         return resolution.portions.some((portion) =>
           portion.segments.some((segment) => segment.cues.length > 0)
@@ -3233,7 +3226,8 @@ export function startReaderRuntime({
     onAboutClick: (event) => {
       aliyahNavigationGlobal?.closeCompact()
       // With the preview on, this button opens My Space.
-      if (homeShellGlobal) { homeShellGlobal.open(); return }
+      const home = preview?.current()
+      if (home) { home.open(); return }
       readerRouteGlobal?.toggleAbout({ animate: event.detail > 0 })
     },
     onAnnotationsChange: setAnnotationsEnabled,
@@ -3475,7 +3469,7 @@ export function startReaderRuntime({
       readerDisplaySessionGlobal?.capture()?.viewModel.displayTitleForRun(run) ?? readingTitle(run.leining).he,
     currentPlace: () => {
       const route = readerRouteGlobal?.snapshot()
-      if (route?.view !== 'reader' || route.pickerOpen || homeShellGlobal?.isOpen()) return null
+      if (route?.view !== 'reader' || route.pickerOpen || preview?.current()?.isOpen()) return null
       const anchor = currentReadingAnchor()
       return anchor?.run ? { run: anchor.run, aliyahIndex: anchor.aliyahIndex } : null
     },
@@ -3485,43 +3479,30 @@ export function startReaderRuntime({
   } catch (error) {
     console.error('Could not note which recordings are new', error)
   }
-  applyMySpacePreviewParameter(browserLocalStorage, location.search)
-  if (isMySpacePreviewOn(browserLocalStorage)) {
-    void import('../home/home-shell.ts').then(({ createHomeShell }) => {
-      if (scope.signal.aborted) return
-      let pickerModel: ParshaPickerModel | null = null
-      const freshPickerModel = () => (pickerModel = buildParshaPickerModel(createCalendarGenerator()))
-      const homeShell = createHomeShell(scope, document, {
-        storage: browserLocalStorage,
-        narratorId: () => readerPreferences.narratorId,
-        leinings: () => freshPickerModel().searchLeinings,
-        library: () => {
-          const model = pickerModel ?? freshPickerModel()
-          return { books: model.parshaBooks, holidays: model.holidayColumns.flat(), megillot: model.megillot }
-        },
-        recordings: listRecordings,
-        bookmarks: () => bookmarks,
-        navigate: (hash) => readerRouteGlobal?.navigate(hash),
-        openCheckpoint: jumpToCheckpoint,
-        openSettings: () => readerSettingsGlobal?.open(),
-        openMedia: () => openMediaGlobal?.(),
-        openAbout: () => readerRouteGlobal?.toggleAbout({ animate: false }),
-        turnOffPreview: () => {
-          try {
-            setMySpacePreview(browserLocalStorage, false)
-            homeShellGlobal = null
-          } catch (error) {
-            console.error('Could not turn off the My Space preview', error)
-            showPersistenceNotice('The My Space preview could not be turned off in this browser.')
-          }
-        },
-      })
-      homeShellGlobal = homeShell
-      scope.own(() => { if (homeShellGlobal === homeShell) homeShellGlobal = null })
-      // My Space opens first, unless the link asked for a particular reading.
-      if (launchedWithoutReading) homeShell.open()
-    }).catch((error: unknown) => console.error('Could not open My Space', error))
-  }
+  preview = createPreviewController(
+    scope,
+    window,
+    {
+      storage: browserLocalStorage,
+      narratorId: () => readerPreferences.narratorId,
+      viewport: readerViewport,
+      schedule: () => ({
+        model: buildParshaPickerModel(createCalendarGenerator()),
+        israel: calendarSettings.israel,
+      }),
+      setIsrael: (israel) => updateCalendarSettings({ ...calendarSettings, israel }),
+      recordings: listRecordings,
+      bookmarks: () => bookmarks,
+      navigate: (hash) => readerRouteGlobal?.navigate(hash),
+      openCheckpoint: jumpToCheckpoint,
+      openSettings: () => readerSettingsGlobal?.open(),
+      openMedia: () => openMediaGlobal?.(),
+      openAbout: () => readerRouteGlobal?.toggleAbout({ animate: false }),
+    },
+    () => readerSettingsGlobal?.close({ restoreFocus: false }),
+    showPersistenceNotice,
+    launchedWithoutReading
+  )
   scope.own(
     readerPlayback.subscribe((change, snapshot) => {
       if (!recordingMode.enabled && !cueAuthoringGlobal) playbackAnalytics.update(change, snapshot)
@@ -3789,6 +3770,7 @@ export function startReaderRuntime({
     }
 
     const readerSettings = createLazyReaderSettings(scope, {
+      preview,
       document,
       view: window,
       narrators: listNarrators(),

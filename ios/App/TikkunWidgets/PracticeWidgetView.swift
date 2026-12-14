@@ -29,14 +29,15 @@ struct PracticeProvider: TimelineProvider {
     func entries(now: Date = Date()) -> [PracticeEntry] {
         do {
             let store = try PracticeStore.shared()
-            let readings = try ReadingSchedule.upcoming(from: now, israel: store.israel)
+            let allReadings = store.allReadings
+            let readings = try ReadingSchedule.upcoming(from: now, israel: store.israel, allReadings: allReadings)
             let practice = try store.reading()
             var calendar = Calendar(identifier: .gregorian)
             calendar.timeZone = .current
             return (0...7).map { offset in
                 let date = offset == 0 ? now : calendar.date(byAdding: .day, value: offset, to: calendar.startOfDay(for: now))!
                 let day = ReadingSchedule.day(date)
-                return PracticeEntry(date: date, reading: readings.first { $0.shabbat && $0.day >= day }, practice: practice)
+                return PracticeEntry(date: date, reading: readings.first { (allReadings || $0.shabbat) && $0.day >= day }, practice: practice)
             }
         } catch {
             Logger(subsystem: "com.adamn.tikkunreader", category: "widget").error("Widget data failed: \(error.localizedDescription, privacy: .public)")
@@ -72,7 +73,7 @@ struct PracticeWidgetView: View {
 
     private var readingContent: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Label("This Shabbat", systemImage: "book.closed")
+            Label(entry.reading?.shabbat == false ? "Next Reading" : "This Shabbat", systemImage: "book.closed")
                 .font(.caption.weight(.medium))
                 .foregroundStyle(renderingMode == .fullColor ? Color.teal : Color.primary)
                 .widgetAccentable()

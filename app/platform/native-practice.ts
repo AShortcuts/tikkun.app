@@ -3,13 +3,14 @@ import { isNativeApp } from './native.ts'
 import type { LastReadingInput } from '../reading/last-reading.ts'
 import { webDeviceFacts, type DeviceFacts, type DeviceKind } from '../analytics/context.ts'
 
+type PracticeUpdate = { israel?: boolean; allReadings?: boolean; reading?: LastReadingInput }
 interface PracticePlugin {
-  update(options: { israel?: boolean; reading?: LastReadingInput }): Promise<void>
+  update(options: PracticeUpdate): Promise<void>
   deviceInfo(): Promise<{ device: DeviceKind; os: number; appVersion: string }>
 }
 let plugin: PracticePlugin | undefined
 
-export function publishNativePractice(options: { israel?: boolean; reading?: LastReadingInput }) {
+export function publishNativePractice(options: PracticeUpdate) {
   if (!isNativeApp()) return
   plugin ??= registerPlugin<PracticePlugin>('TikkunPractice')
   void plugin.update(options).catch(error => console.error('Could not update the Home Screen widget', error))

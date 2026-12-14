@@ -4,5 +4,5 @@
   let { name }: { name: IconName } = $props()
 </script>
 
-<!-- eslint-disable-next-line svelte/no-at-html-tags -- iconMarkup only accepts trusted local IconName values. -->
+<!-- biome-ignore lint/nursery/noSvelteAtHtmlTags: iconMarkup only accepts trusted local IconName values. -->
 {@html iconMarkup(name)}

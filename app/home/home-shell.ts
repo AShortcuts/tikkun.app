@@ -1,7 +1,7 @@
 import { mount, unmount } from 'svelte'
 import type { AudioRecording } from '../audio/types.ts'
-import type { LeiningInstance } from '../calendar-model/model-types.ts'
-import type { ParshaPickerEntry } from '../components/parsha-picker-model.ts'
+import type { ReaderViewport } from '../adaptive/reader-viewport.ts'
+import type { ParshaPickerModel } from '../components/parsha-picker-model.ts'
 import type { MountScope } from '../lifecycle/mount.ts'
 import type { ReaderBookmark } from '../reader/bookmarks.ts'
 import type { Checkpoint } from '../reader/checkpoints.ts'
@@ -13,9 +13,9 @@ export type HomeTab = 'space' | 'library' | 'settings'
 export interface HomeShellHost {
   storage: Storage | null
   narratorId(): string
-  /** The dated readings of the coming year, from the same calendar the Library uses. */
-  leinings(): readonly LeiningInstance[]
-  library(): { books: ParshaPickerEntry[][]; holidays: ParshaPickerEntry[]; megillot: ParshaPickerEntry[] }
+  viewport: ReaderViewport
+  schedule(): { model: ParshaPickerModel; israel: boolean }
+  setIsrael(israel: boolean): void
   recordings(): AudioRecording[]
   bookmarks(): readonly ReaderBookmark[]
   navigate(hash: string): void
@@ -23,7 +23,7 @@ export interface HomeShellHost {
   openSettings(): void
   openMedia(): void
   openAbout(): void
-  turnOffPreview(): void
+  turnOffPreview(): Promise<boolean>
 }
 
 export interface HomeShell {

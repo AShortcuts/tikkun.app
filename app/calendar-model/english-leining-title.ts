@@ -13,6 +13,7 @@ export function englishLeiningTitle(leining: ReadingInstance) {
     .replace(/\b(VIII|VII|II|I)\b/, (day) => ordinalDayByRoman.get(day) ?? day)
     .replace(/\s+\((on [^)]+)\)$/i, ' $1')
 
+  if (leining.weekday && leining.id === LeiningInstanceId.Shacharis) title += ' (Weekday)'
   if (leining.id === LeiningInstanceId.Mincha) title += ' Mincha'
   if (leining.id === LeiningInstanceId.Maariv) title += ' Maariv'
   return title

@@ -1,7 +1,8 @@
 import { HDate } from '@hebcal/hdate'
 import { LeiningGenerator } from '../calendar-model/generator.ts'
 import { getBookName } from '../calendar-model/hebcal-conversions.ts'
-import { LeiningRunType } from '../calendar-model/model-types.ts'
+import { LeiningRunType, readingTitle } from '../calendar-model/model-types.ts'
+import { toISODateString } from '../calendar-model/utils.ts'
 import type { RefWithScroll } from '../ref.ts'
 import { isReaderHash } from '../view-model/navigation/reader-hash.ts'
 
@@ -21,11 +22,12 @@ function reference(start: RefWithScroll, end: RefWithScroll) {
 }
 
 // Called by the bundled JavaScriptCore engine, without a WebView or network.
-export function scheduleJSON(day: string, israel: boolean): string {
+export function scheduleJSON(day: string, israel: boolean, allReadings = false): string {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) throw new Error('Invalid calendar date')
   const [year, month, date] = day.split('-').map(Number)
   const start = new HDate(new Date(year, month - 1, date, 12))
-  const generator = new LeiningGenerator({ israel, ashkenazi: true, includeModernHolidays: false })
+  if (toISODateString(start.greg()) !== day) throw new Error('Invalid calendar date')
+  const generator = new LeiningGenerator({ israel, allReadings, ashkenazi: true, includeModernHolidays: false })
   const result: SystemReading[] = []
   for (let offset = 0; offset < 70; offset++) {
     const entry = generator.createLeiningDate(start.add(offset, 'day'))
@@ -45,7 +47,7 @@ export function scheduleJSON(day: string, israel: boolean): string {
         return ranges.map(range => reference(range.start, range.end))
       })
       result.push({
-        id: main.id, day: entry.id, name: entry.title.en, hebrewName: entry.title.he,
+        id: main.id, day: entry.id, name: readingTitle(leining).en, hebrewName: readingTitle(leining).he,
         service: leining.id, references, hash: `#/run/${main.id}`,
         shabbat: entry.date.getDay() === 6,
       })

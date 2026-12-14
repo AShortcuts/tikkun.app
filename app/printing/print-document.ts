@@ -8,11 +8,10 @@ import type { ReaderPagePresentation } from '../reader-presentation.ts'
 import { findDivineNames, replacePrintDivineNames } from './print-divine-names.ts'
 import { joinReadingTitle, printColumnNumbers, printDetailsTitles } from './print-details.ts'
 import hebrewNumeral from '../hebrew-numeral.ts'
+import { COLUMN_TURN_HEIGHT, printPagination, readingMaxFit } from './print-pagination.ts'
 
 /** Match at 0% Scaling shows only the bare columns and cannot print. */
 const hiddenByScaling = (options: PrintOptions) => options.layout === 'match' && options.scaling === 0
-/** Space a dotted column-turn line takes between two Torah columns on one Match sheet. */
-const COLUMN_TURN_HEIGHT = 28
 
 function createBook(options: PrintOptions) {
   const book = document.createElement('div')
@@ -181,8 +180,7 @@ function newSheet(root: HTMLElement, options: PrintOptions, pageIndex: number, m
 
 /** How much taller page 1's masthead is than later pages' running head. */
 function mastheadExtraHeight(root: HTMLElement, options: PrintOptions, masthead: Masthead) {
-  if (hiddenByScaling(options)) return 0
-  newSheet(root, options, 0, masthead)
+  newSheet(root, hiddenByScaling(options) ? { ...options, scaling: 100 } : options, 0, masthead)
   const sheet = root.lastElementChild as HTMLElement
   const height = sheet.querySelector<HTMLElement>('.paper-masthead')!.getBoundingClientRect().height
   sheet.remove()
@@ -214,6 +212,21 @@ function alignFooter(body: HTMLElement, book: HTMLElement, options: PrintOptions
   footer.style.left = `${bounds.left - sheetBounds.left}px`
   footer.style.width = `${bounds.width / scale}px`
   footer.style.transform = `scale(${scale})`
+}
+
+function measureSection(section: HTMLElement, options: PrintOptions) {
+  const { top, height, width } = section.getBoundingClientRect()
+  if (options.layout === 'reading') {
+    const side = options.sides === 'one' ? `.reader-text-side.mod-${options.form}` : '[data-reader-canonical="true"]'
+    const words = section.querySelectorAll<HTMLElement>(`${side} .word`)
+    const breakPoints = [...new Set([...words].map(word => word.getBoundingClientRect().bottom - top))]
+    return { height, width: 0, breakPoints }
+  }
+  const contentWidth = options.sides === 'one'
+    ? section.querySelector<HTMLElement>(`.reader-text-side.mod-${options.form}`)!.getBoundingClientRect().width
+    : width
+  const breakPoints = [...section.querySelectorAll('tr')].map(row => row.getBoundingClientRect().bottom - top)
+  return { height, width: contentWidth, breakPoints }
 }
 
 export async function renderPrintDocument(root: HTMLElement, options: PrintOptions, isCurrent: () => boolean) {
@@ -301,15 +314,8 @@ export async function renderPrintDocument(root: HTMLElement, options: PrintOptio
       }
     }
   }
-  let pageCount = 0
-  let exceedsWidth = false
   const masthead = mastheadContent(options, pages.map(page => page.pageNumber))
   const firstPageExtra = mastheadExtraHeight(root, options, masthead)
-  // Page 1 gives the masthead's extra height back from its text area.
-  const textHeight = () => paper.height - 164 - (pageCount === 0 ? firstPageExtra : 0)
-  // Match prints each Torah column as its own section. A column that fits in the space left on
-  // the current sheet continues there, after a dotted line marking the column turn.
-  let openSheet: { body: HTMLElement, remaining: number, column: number } | undefined
   const appendSlice = (body: HTMLElement, section: HTMLElement, scale: number, offset: number, sliceHeight: number) => {
     const slice = element('div', 'paper-slice')
     slice.style.height = `${sliceHeight}px`
@@ -322,7 +328,8 @@ export async function renderPrintDocument(root: HTMLElement, options: PrintOptio
     body.style.height = `${(parseFloat(body.style.height) || 0) + sliceHeight}px`
     return copyBook
   }
-  for (const section of stage.querySelectorAll<HTMLElement>('.tikkun-page')) {
+  const sections = [...stage.querySelectorAll<HTMLElement>('.tikkun-page')]
+  const sizes = sections.map(section => {
     applyReaderPageLayout(section, presentation)
     if (options.sides === 'one') {
       section.querySelectorAll(`.reader-text-side.mod-${options.form}, .reader-reading-page-side.mod-${options.form}`).forEach(side => side.removeAttribute('aria-hidden'))
@@ -341,21 +348,26 @@ export async function renderPrintDocument(root: HTMLElement, options: PrintOptio
         if (!row.querySelector('[data-print-selected="true"]')) row.remove()
       })
     }
-    const sectionTop = section.getBoundingClientRect().top
-    const height = section.getBoundingClientRect().height
-    const baselineScale = options.layout === 'match' && options.overflow === 'shrink' ? Math.min(1, textHeight() / height) : 1
-    const scale = options.layout === 'match' ? baselineScale * options.scaling / 100 : 1
-    if (options.layout === 'match') {
-      const contentWidth = options.sides === 'one'
-        ? section.querySelector<HTMLElement>(`.reader-text-side.mod-${options.form}`)!.getBoundingClientRect().width
-        : section.getBoundingClientRect().width
-      exceedsWidth ||= contentWidth * scale > paper.width - 96 + 0.5
-    }
+    return measureSection(section, options)
+  })
+  const sheetSize = { width: paper.width - 96, height: paper.height - 164, firstPageExtra }
+  const { slices, pageCount, exceedsWidth, maxFit: matchFit } = printPagination(sizes, sheetSize, options)
+  let maxFit = matchFit
+  if (options.layout === 'reading') {
+    // Reading joins all columns into one section. Paired word widths use em,
+    // so the hidden stage can reflow at each trial size without cloning pages.
+    maxFit = readingMaxFit(options.fontSize, pageCount, sheetSize, size => {
+      stage.style.setProperty('--print-font-size', `${size}px`)
+      return measureSection(sections[0], options)
+    })
+    stage.style.setProperty('--print-font-size', `${options.fontSize}px`)
+  }
+  let pageIndex = 0
+  let openSheet: { body: HTMLElement, column: number } | undefined
+  for (const { index, scale, offset, height, continued } of slices) {
+    const section = sections[index]
     const column = Number(section.querySelector<HTMLElement>('[data-page-number]')?.dataset.pageNumber)
-    const breakPoints = options.layout === 'match'
-      ? [...section.querySelectorAll('tr')].map(row => row.getBoundingClientRect().bottom - sectionTop)
-      : [...new Set([...section.querySelectorAll<HTMLElement>(`${options.sides === 'one' ? `.reader-text-side.mod-${options.form}` : '[data-reader-canonical="true"]'} .word`)].map(word => word.getBoundingClientRect().bottom - sectionTop))]
-    if (openSheet && scale > 0 && openSheet.remaining >= COLUMN_TURN_HEIGHT + height * scale) {
+    if (openSheet && continued) {
       // The next column in the scroll is a short scroll on; a later one means rolling to it.
       const next = column === openSheet.column + 1
       const label = { en: `${next ? 'Next column' : 'Roll to column'} ${column}`, he: `${next ? 'עמוד' : 'גלול לעמוד'} ${hebrewNumeral(column)}` }
@@ -375,25 +387,15 @@ export async function renderPrintDocument(root: HTMLElement, options: PrintOptio
       })
       openSheet.body.append(turn)
       openSheet.body.style.height = `${parseFloat(openSheet.body.style.height) + COLUMN_TURN_HEIGHT}px`
-      appendSlice(openSheet.body, section, scale, 0, height * scale)
-      openSheet.remaining -= COLUMN_TURN_HEIGHT + height * scale
+      appendSlice(openSheet.body, section, scale, offset, height)
       openSheet.column = column
       continue
     }
-    let offset = 0
-    while (offset < height - 1) {
-      const availableHeight = textHeight()
-      const capacity = scale === 0 ? height : availableHeight / scale
-      const end = height - offset <= capacity ? height : Math.max(offset, ...breakPoints.filter(point => point > offset && point <= offset + capacity))
-      if (end <= offset) throw new Error('This content is too large for a page. Reduce Scaling or use Shrink to fit.')
-      const body = newSheet(root, options, pageCount++, masthead)
-      const sliceHeight = Math.min(availableHeight, (end - offset) * scale)
-      const copyBook = appendSlice(body, section, scale, offset, sliceHeight)
-      alignColumnHeadings(body, copyBook, options)
-      alignFooter(body, copyBook, options)
-      openSheet = options.layout === 'match' ? { body, remaining: availableHeight - sliceHeight, column } : undefined
-      offset = end
-    }
+    const body = newSheet(root, options, pageIndex++, masthead)
+    const copyBook = appendSlice(body, section, scale, offset, height)
+    alignColumnHeadings(body, copyBook, options)
+    alignFooter(body, copyBook, options)
+    openSheet = { body, column }
   }
   stage.remove()
   root.querySelectorAll<HTMLElement>('.paper-invocation').forEach(invocation => {
@@ -404,7 +406,7 @@ export async function renderPrintDocument(root: HTMLElement, options: PrintOptio
     number.setAttribute('aria-label', `Page ${index + 1} of ${pageCount}`)
   })
   root.dataset.ready = 'true'
-  return { pageCount, exceedsWidth, width: paper.width, height: pageCount * (paper.height + 28) - 28, selectedTokens: selected.size }
+  return { pageCount, exceedsWidth, maxFit, width: paper.width, height: pageCount * (paper.height + 28) - 28, selectedTokens: selected.size }
 }
 
 /** Puts a faded dash before each given letter of a word, after the previous letter's pointing. */

@@ -26,6 +26,7 @@ import { isSameRun } from './ref-utils.ts'
 import { getSedra } from '@hebcal/core/dist/esm/sedra'
 import { getLeyningOnDate } from '@hebcal/leyning/dist/esm/getLeyningOnDate'
 import { Locale } from '@hebcal/leyning/dist/esm/locale'
+import { shabbatMincha, weekdayTitle } from './weekday.ts'
 
 export function isSameLeiningDate(a: LeiningDate, b: LeiningDate) {
   return arrayEquals(a.leinings, b.leinings, isSameLeiningInstance)
@@ -69,11 +70,13 @@ export class LeiningGenerator {
       /^([-\d]+):(\w+),([\w-]+)$/.exec(id) ?? []
     const instanceId = urlParamToInstanceId[rawInstanceId as LeiningInstanceId]
     const runType = urlParamToRunType[rawRunType as LeiningRunType]
-    if (!date || !instanceId || !runType) return null
+    if (!date || !instanceId || !runType || !/^\d{4}-\d\d-\d\d$/.test(date)) return null
+    const day = fromISODateString(date)
+    if (!Number.isFinite(+day) || toISODateString(day) !== date) return null
 
-    const leiningDate = this.createLeiningDate(
-      new HDate(fromISODateString(date))
-    )
+    const hdate = new HDate(day)
+    const leiningDate = this.createLeiningDate(hdate,
+      this.settings.allReadings || instanceId === LeiningInstanceId.Mincha || day.getDay() !== 6)
     if (!leiningDate) return null
 
     const instance = leiningDate.leinings.find((i) => i.id === instanceId)
@@ -82,12 +85,18 @@ export class LeiningGenerator {
     ) ?? null
   }
 
-  /** Creates all leinings in a Hebrew year. */
+  /** Catalogue for search, without repeated weekday occurrences. */
   forHebrewYear(year: number): LeiningDate[] {
     return this.generateCalendar({
       start: new HDate(1, months.TISHREI, year),
       until: new HDate(1, months.TISHREI, year + 1),
     })
+  }
+
+  upcoming(start: HDate, days: number) {
+    return this.generateCalendar({
+      start, until: start.add(days, 'day'), allReadings: this.settings.allReadings,
+    }).flatMap(day => day.leinings)
   }
 
   /** Creates all leinings, from בראשית until שמחת תורה, containing a date. */
@@ -113,20 +122,23 @@ export class LeiningGenerator {
    * Returns at least one LeiningDate before and after the specified date.
    * Use this to generate previous and next links.
    */
-  aroundDate(date: Date): LeiningDate[] {
+  aroundDate(date: Date, allReadings = this.settings.allReadings): LeiningDate[] {
     const hdate = new HDate(date)
     return this.generateCalendar({
       start: hdate.subtract(8, 'day'),
       until: hdate.add(9, 'day'),
+      allReadings,
     })
   }
 
   private generateCalendar({
     start,
     until,
+    allReadings = false,
   }: {
     start: HDate
     until: HDate
+    allReadings?: boolean
   }): LeiningDate[] {
     const result: LeiningDate[] = []
     for (
@@ -134,19 +146,19 @@ export class LeiningGenerator {
       date.abs() < until.abs();
       date = date.add(1, 'day')
     ) {
-      const leining = this.createLeiningDate(date)
+      const leining = this.createLeiningDate(date, allReadings)
       if (leining) result.push(leining)
     }
     return result
   }
 
-  createLeiningDate(date: HDate): LeiningDate | null {
+  createLeiningDate(date: HDate, allReadings = this.settings.allReadings): LeiningDate | null {
     let leinings = getLeyningOnDate(
       date,
       this.settings.israel,
       /* wantarray */ true
     )
-    leinings = leinings.filter((o) => !o.weekday)
+    if (!allReadings) leinings = leinings.filter((o) => !o.weekday)
     if (!leinings.length) return null
 
     const resultDate: LeiningDate = {
@@ -166,6 +178,13 @@ export class LeiningGenerator {
       }
     resultDate.leinings = leinings.flatMap((o) => {
       const results: LeiningInstance[] = []
+      if (o.weekday) {
+        resultDate.title = weekdayTitle(o.name)
+        return [this.createInstance({
+          date: resultDate, id: LeiningInstanceId.Shacharis, isParsha: false,
+          weekday: true, runs: this.runFromAliyot(o.weekday),
+        })]
+      }
       if (!isNotPlainWeekday(o)) return results
       // Skip the first instance of אסתר, since it's
       // immediately followed by the second instance.
@@ -181,6 +200,17 @@ export class LeiningGenerator {
         mainLeining.runs.push(this.runFromHaftara(haftara, mainLeining))
       return results
     })
+    if (allReadings && date.getDay() === 6 &&
+        !resultDate.leinings.some(service => service.id === LeiningInstanceId.Mincha)) {
+      const next = shabbatMincha(date, this.settings.israel)
+      if (!next.weekday) throw new Error(`Missing Mincha divisions for ${date}`)
+      const afternoon = this.createInstance({
+        date: resultDate, id: LeiningInstanceId.Mincha, isParsha: false,
+        weekday: true, title: weekdayTitle(next.name), runs: this.runFromAliyot(next.weekday),
+      })
+      const evening = resultDate.leinings.findIndex(service => service.id === LeiningInstanceId.Maariv)
+      resultDate.leinings.splice(evening < 0 ? resultDate.leinings.length : evening, 0, afternoon)
+    }
     return resultDate
   }
 

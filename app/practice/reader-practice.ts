@@ -1,4 +1,5 @@
-import { readingTitle, type LeiningRun } from '../calendar-model/model-types.ts'
+import type { LeiningRun } from '../calendar-model/model-types.ts'
+import { englishLeiningTitle } from '../calendar-model/english-leining-title.ts'
 import type { MountScope } from '../lifecycle/mount.ts'
 import { createLastReadingHash } from '../reading/last-reading.ts'
 import type { ReaderPlayback } from '../reading/reader-playback.ts'
@@ -24,9 +25,9 @@ export function practiceTarget(run: LeiningRun, aliyahIndex: PracticeAliyah, tit
   const hash = createLastReadingHash(run, start)
   return {
     reading: title,
-    english: readingTitle(run.leining).en.replace(/^Parshat\s+/i, ''),
+    english: englishLeiningTitle(run.leining).replace(/^Parshat\s+/i, ''),
     aliyah: aliyahIndex,
-    ...(start ? { ref: aliyahRef(start) } : {}),
+    ...(start ? { ref: aliyahRef(start, run.leining.weekday ? run.id : undefined) } : {}),
     ...(hash && hash !== '#/next' ? { hash } : {}),
   }
 }

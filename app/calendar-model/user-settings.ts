@@ -4,6 +4,7 @@
  * These settings are stored in localStorage by the UI layer.
  */
 export interface UserSettings {
+  allReadings?: boolean
   israel: boolean
   includeModernHolidays: boolean
   ashkenazi: boolean

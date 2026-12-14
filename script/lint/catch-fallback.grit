@@ -1,0 +1,10 @@
+engine biome(1.0)
+language js(typescript, jsx)
+
+JsCatchClause(body = JsBlockStatement(statements = [JsReturnStatement()])) as $catch where {
+    register_diagnostic(
+        span = $catch,
+        message = "catch-fallback: this catch only returns a fallback. Return a typed error, rethrow with context, or log the error.",
+        severity = "error"
+    )
+}

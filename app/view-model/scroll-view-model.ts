@@ -288,7 +288,7 @@ export abstract class ScrollViewModel {
     if (run.type === LeiningRunType.Megillah)
       return new FullScrollViewModel(generator, run, initialRef, displayTitleByRunId)
     // For the פרשה itself, render all of חומש.
-    if (run.leining.kind === 'parsha')
+    if (run.leining.kind === 'parsha' && !run.leining.weekday)
       return new FullScrollViewModel(generator, run, initialRef, displayTitleByRunId)
     // An ordinary dated שבת reading also continues through חומש, among that
     // year's dated readings, so its divisions stay those of the service.

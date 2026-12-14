@@ -8,6 +8,7 @@ import {
 } from './persistence/persisted-state.ts'
 
 export type CalendarSettings = {
+  allReadings?: boolean
   israel: boolean
 }
 
@@ -29,6 +30,7 @@ export function userSettingsFromCalendarSettings(
     ashkenazi: true,
     includeModernHolidays: false,
     israel: settings.israel,
+    ...(settings.allReadings && { allReadings: true }),
   }
 }
 
@@ -39,7 +41,8 @@ function isCalendarSettingsPayload(
     value &&
       typeof value === 'object' &&
       !Array.isArray(value) &&
-      (!('israel' in value) || typeof value.israel === 'boolean')
+      (!('israel' in value) || typeof value.israel === 'boolean') &&
+      (!('allReadings' in value) || typeof value.allReadings === 'boolean')
   )
 }
 
@@ -64,7 +67,8 @@ export function loadCalendarSettingsState(
   const store = createCalendarSettingsStore(target)
   const result = store.read()
   if (result.status === 'ready') {
-    const settings = { israel: result.value.israel === true }
+    const settings = { israel: result.value.israel === true,
+      ...(result.value.allReadings && { allReadings: true }) }
     return { settings, revision: result.revision }
   }
   if (result.status === 'unavailable') {
@@ -97,7 +101,7 @@ export function saveCalendarSettings(
       revision = current.revision
     }
     const saved = requirePersistedJsonMutation(store.write(settings, revision))
-    publishNativePractice({ israel: settings.israel })
+    publishNativePractice({ israel: settings.israel, allReadings: settings.allReadings === true })
     return saved
   } catch (error) {
     if (error instanceof CalendarSettingsStorageError) throw error

@@ -9,7 +9,7 @@ This directory declares the model classes that specify how leinings are grouped 
 We represent leinings as a hierarchical structure:
 
 - A `LeiningDate` can contain one or more leinings (usually just one during שחרית; rarely a second during מנחה or מעריב).
-  - We currently do not list שבת מנחה as a separate leining in the UI, even on יום טוב.
+  - Exact date lookup includes weekday readings and Shabbat Mincha. Use `readingTitle(service)` because the afternoon can start a different parsha. The annual search catalogue omits repeated short services.
 - A `LeiningInstance` describes a single leining, but can contain multiple ספרי תורה, and possibly also a הפטרה.
 - A `LeiningRun` describes a single contiguous (or near-contiguous) group of עליות leined from a single ספר תורה.
   - Each `LeiningRun` exactly corresponds to a leining from a single ספר תורה (or קלף).

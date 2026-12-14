@@ -31,6 +31,15 @@ function resolver(sources: { id: string; range: RecordingRange; cues?: WordCue[]
   })
 }
 
+test('bounded weekday audio prefers dedicated files and never spills into an untimed Shabbat recording', async () => {
+  const subject = resolver([{ id: 'shabbat', range: range(1, 9) }])
+  expect((await subject.resolve(range(4, 6), 'reader')).canPlay).toBe(true)
+  expect(await subject.resolve(range(4, 6), 'reader', true)).toMatchObject({ canPlay: false, problem: 'timing-needed' })
+  const dedicated = resolver([{ id: 'shabbat', range: range(1, 9), cues: [cue(4, 2), cue(7, 6)] },
+    { id: 'weekday-5-31-1', range: range(4, 6) }])
+  expect((await dedicated.resolve(range(4, 6), 'reader', true)).recording?.id).toBe('weekday-5-31-1')
+})
+
 test('joins whole uncued recordings with complete audio coverage', async () => {
   const result = await resolver([{ id: 'a', range: range(1, 3) }, { id: 'b', range: range(4, 6) }]).resolve(range(1, 6), 'reader')
   expect(result.problem).toBe('incomplete-cues')

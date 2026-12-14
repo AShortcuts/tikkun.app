@@ -4,6 +4,14 @@ Tikkun is a browser-first reading app for preparing Torah readings with a page-b
 
 ## Language
 
+**Read by Date**
+
+Find the Torah services for a specific civil or Hebrew date in the selected region. An ordinary Shabbat has a morning reading and a separate Mincha reading.
+
+**Monday, Thursday & Prior Shabbat Mincha**
+
+The three short aliyot for a parsha. Prior Shabbat refers to the Shabbat before the full morning reading of that parsha. A special reading may replace any of the usual services. Use Read by Date for a specific occasion.
+
 **Bookmark**:
 A user-saved return point in the reader.
 _Avoid_: Saved reading

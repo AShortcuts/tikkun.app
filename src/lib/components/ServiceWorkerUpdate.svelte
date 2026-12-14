@@ -23,6 +23,12 @@
   let preview = $state(false)
   let previewComplete = $state(false)
 
+  function offerUpdate() {
+    // Regular tabs leave the release waiting for the next opening or browser activation.
+    visible = window.matchMedia('(display-mode: standalone)').matches ||
+      ('standalone' in navigator && navigator.standalone === true)
+  }
+
   function clearActivationTimer() {
     if (activationTimer !== null) window.clearTimeout(activationTimer)
     activationTimer = null
@@ -32,10 +38,10 @@
     clearActivationTimer()
     reloadingForUpdate = false
     if (behindOpening) {
-      // The user never asked for this one, so open the Reader and offer it rather than report an error.
+      // A failed automatic update must never block the Reader.
       behindOpening = false
       releaseOpening()
-      visible = true
+      offerUpdate()
       return
     }
     updateError = 'Update did not finish. Reload the page to try again.'
@@ -104,9 +110,8 @@
 
     const listeners = new AbortController()
     const stopWatchingReturns = watchReturnAfterBreak(window, () => {
-      // Back after a break: offer a waiting release again, even after Later, and look for a
-      // newer one. An open tab or Home Screen app otherwise only checks when it loads a page.
-      if (waitingWorker && !behindOpening) visible = true
+      // Check in both modes. Only the Home Screen app repeats the offer after Later.
+      if (waitingWorker && !behindOpening) offerUpdate()
       registration?.update().catch((error) => {
         console.error('Failed to check for an application update', error)
       })
@@ -140,7 +145,7 @@
         return
       }
       releaseOpening()
-      visible = true
+      offerUpdate()
     }
 
     const watchInstallingWorker = (worker: ServiceWorker | null) => {

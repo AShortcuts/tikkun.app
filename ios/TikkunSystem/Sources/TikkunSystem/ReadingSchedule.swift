@@ -36,13 +36,13 @@ public enum ReadingSchedule {
         return formatter.date(from: day)
     }
 
-    public static func upcoming(from date: Date = Date(), israel: Bool) throws -> [SystemReading] {
+    public static func upcoming(from date: Date = Date(), israel: Bool, allReadings: Bool = false) throws -> [SystemReading] {
         guard let url = Bundle.module.url(forResource: "calendar", withExtension: "js"),
               let context = JSContext() else { throw ScheduleError.unavailable }
         context.evaluateScript(try String(contentsOf: url, encoding: .utf8))
         guard context.exception == nil,
               let result = context.objectForKeyedSubscript("TikkunCalendar")?
-                .invokeMethod("scheduleJSON", withArguments: [day(date), israel]),
+                .invokeMethod("scheduleJSON", withArguments: [day(date), israel, allReadings]),
               context.exception == nil, let json = result.toString()?.data(using: .utf8)
         else { throw ScheduleError.unavailable }
         let readings = try JSONDecoder().decode([SystemReading].self, from: json)
@@ -52,9 +52,9 @@ public enum ReadingSchedule {
         return readings
     }
 
-    public static func summary(count: Int, from date: Date = Date(), israel: Bool) throws -> String {
+    public static func summary(count: Int, from date: Date = Date(), israel: Bool, allReadings: Bool = false) throws -> String {
         guard (1...5).contains(count) else { throw ScheduleError.invalidCount }
-        let readings = try upcoming(from: date, israel: israel).prefix(count)
+        let readings = try upcoming(from: date, israel: israel, allReadings: allReadings).prefix(count)
         return readings.map { reading in
             "\(reading.day) - \(reading.name) (\(reading.service))\n\(reading.references.joined(separator: "; "))"
         }.joined(separator: "\n\n")

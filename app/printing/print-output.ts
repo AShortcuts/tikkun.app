@@ -5,20 +5,25 @@ const outputClass = 'tikkun-print-output'
 const fontStyleId = 'tikkun-print-fonts'
 const pageStyleId = 'tikkun-print-page'
 
-// Each sheet is drawn at full Letter size. iOS WebKit prints inside its own
-// margins, header and footer and ignores @page margin: 0, so there the sheets
-// shrink to fit one per page. Other browsers honor the zero margin.
+// Browser print zoom can reduce the available width (200% halves it). Scale
+// the entire prepared sheet and its page box together, without reflowing text.
+// tan(atan2(width, paper width)) gives a unitless ratio even without CSS division.
 const sheetStyles = String.raw`
 :host { all: initial; display: block; --print-fit: 1; }
+@supports (width: 1cqw) and (transform: scale(tan(atan2(1px, 1px)))) {
+  .print-document { width: auto; container-type: inline-size; }
+  .print-page { --print-fit: min(1, tan(atan2(100cqw, var(--paper-width)))); }
+}
+/* iOS WebKit reserves its own margins, header and footer despite @page margin: 0. */
+@supports (-webkit-touch-callout: none) { .print-page { --print-fit: 0.86; } }
 .print-page { width: calc(var(--paper-width) * var(--print-fit)); height: calc(var(--paper-height) * var(--print-fit)); overflow: hidden; break-inside: avoid; break-after: page; }
 .print-page:last-child { break-after: auto; }
 .print-page > .paper-sheet { margin: 0; break-after: auto; transform: scale(var(--print-fit)); transform-origin: top left; }
-@supports (-webkit-touch-callout: none) { :host { --print-fit: 0.86; } }
 `
 
 /** Declares the prepared pages' fonts in this document and loads them before printing. */
 export async function preparePrintFonts(frameDocument: Document) {
-  const { fontFaces, families } = collectPrintStyles(frameDocument)
+  const { fontFaces, fonts } = collectPrintStyles(frameDocument)
   let style = document.getElementById(fontStyleId)
   if (!style) {
     style = document.createElement('style')
@@ -27,7 +32,7 @@ export async function preparePrintFonts(frameDocument: Document) {
   }
   const css = fontFaces.join('\n')
   if (style.textContent !== css) style.textContent = css
-  await Promise.all(families.map(family => document.fonts.load(`16px "${family}"`, 'אבג abc')))
+  await Promise.all(fonts.map(font => document.fonts.load(font, 'אבג abc')))
 }
 
 export function removePrintOutput() {

@@ -30,5 +30,5 @@ export function createPrintContext(run: LeiningRun, index: number | 'Maftir' | u
   const currentKey = `${run.id}:${index}`
   if (!aliyot.some(aliyah => aliyah.key === currentKey)) throw new Error('The current aliyah is still loading. Try Print again in a moment.')
   const englishTitle = englishLeiningTitle(run.leining).replace(/^Parshat\s+/, '')
-  return { title, englishTitle, isParsha: run.leining.kind === 'parsha', currentKey, aliyot }
+  return { title, englishTitle, isParsha: run.leining.kind === 'parsha' && !run.leining.weekday, currentKey, aliyot }
 }

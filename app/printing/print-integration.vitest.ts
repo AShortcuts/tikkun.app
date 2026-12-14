@@ -15,6 +15,22 @@ function masthead(paper: Document) {
   return { en: name('en'), he: name('he'), details: required(header, '.masthead-details').textContent ?? '' }
 }
 
+function expectPrintFit(printed: ShadowRoot, paper: Document) {
+  const host = required<HTMLElement>(printed.host.ownerDocument, '.tikkun-print-output')
+  const preview = required<HTMLElement>(paper, '.paper-sheet')
+  // Simulate the printable area at 200% zoom, then restore normal paper size.
+  host.style.setProperty('display', 'block', 'important')
+  for (const zoom of [2, 1]) {
+    const width = preview.offsetWidth / zoom
+    const height = preview.offsetHeight / zoom
+    host.style.width = `${width}px`
+    for (const page of printed.querySelectorAll('.print-page')) {
+      expect(page.getBoundingClientRect()).toMatchObject({ width, height })
+      expect(required(page, '.paper-sheet').getBoundingClientRect()).toMatchObject({ width, height })
+    }
+  }
+}
+
 function expectInvocations(paper: Document, text: string) {
   const sheets = paper.querySelectorAll('.paper-sheet')
   expect(sheets.length).toBeGreaterThan(0)
@@ -64,6 +80,7 @@ test('reader keyboard opens the current passage, prints the prepared frame, and 
   expect(dialog.textContent).not.toContain('Sample reading')
   const prepared = required<HTMLIFrameElement>(doc, 'iframe[title="Live printable Torah preview"]')
   const paper = prepared.contentDocument!
+  expect(doc.fonts.check('italic 16px "Crimson Pro"', 'Noach')).toBe(true)
   const readerText = required(doc, '.tikkun-book').textContent
   expect(required(doc, '.advanced-group .group-title').getAttribute('aria-expanded')).toBe('false')
   expect(doc.querySelector('.credits-option')).toBeNull()
@@ -129,6 +146,7 @@ test('reader keyboard opens the current passage, prints the prepared frame, and 
   const tikkunColumn = (root: ParentNode) => required(root, '.reader-text-side.mod-tikkun')
   expect(prepared.contentWindow!.getComputedStyle(tikkunColumn(paper)).gridColumnStart).toBe('3')
   expect(view.getComputedStyle(tikkunColumn(printed)).gridColumnStart).toBe('3')
+  expectPrintFit(printed, paper)
   required<HTMLButtonElement>(doc, '[aria-label="Close print dialog"]').click()
   await vi.waitFor(() => expect(doc.querySelector('.print-workspace')).toBeNull())
   expect(doc.querySelector('.tikkun-print-output')).toBeNull()
@@ -410,6 +428,42 @@ test('Cmd or Ctrl+P inside Print presses Print…', async () => {
   printed.mockRestore()
 })
 
+test('Reader Max fit keeps the current page count and pasuk spacing at the largest text size', async () => {
+  frame = document.createElement('iframe')
+  frame.style.cssText = 'width:390px;height:844px'
+  frame.src = '/reader/#/run/2026-12-26:shacharis,main/1-50-23'
+  document.body.append(frame)
+  await vi.waitFor(() => expect(frame?.contentDocument?.querySelector('.tikkun-book .word')).not.toBeNull(), { timeout: 15000 })
+  const doc = frame.contentDocument
+  if (!doc || !frame.contentWindow) throw new Error('Reader frame unavailable')
+  frame.contentWindow.dispatchEvent(new KeyboardEvent('keydown', { key: 'p', ctrlKey: true, bubbles: true, cancelable: true }))
+  await vi.waitFor(() => expect(doc.querySelector('.preview-region[aria-busy="false"]')).not.toBeNull(), { timeout: 15000 })
+  const button = (text: string) => {
+    const match = [...doc.querySelectorAll<HTMLButtonElement>('.print-workspace button')].find(item => item.textContent?.trim().startsWith(text))
+    if (!match) throw new Error(`Missing print button: ${text}`)
+    return match
+  }
+  button('Reader').click()
+  button('Two Sided').click()
+  button('Page setup').click()
+  await vi.waitFor(() => expect(button('Landscape')).toBeDefined())
+  button('Landscape').click()
+  const spacing = required<HTMLInputElement>(doc, '.pasuk-spacing-option input')
+  spacing.value = '12'
+  spacing.dispatchEvent(new Event('input', { bubbles: true }))
+  const status = () => required(doc, '.preview-status').textContent
+  await vi.waitFor(() => expect(status()).toContain('1 page · 25px'))
+  button('Max fit').click()
+  const size = required<HTMLInputElement>(doc, '#print-font-size')
+  await vi.waitFor(() => expect(Number(size.value)).toBeGreaterThan(25))
+  await vi.waitFor(() => expect(status()).toContain(`1 page · ${size.value}px`))
+  expect(spacing.value).toBe('12')
+  expect(button('Max fit').disabled).toBe(true)
+  size.stepUp()
+  size.dispatchEvent(new Event('input', { bubbles: true }))
+  await vi.waitFor(() => expect(status()).toContain(`2 pages · ${size.value}px`))
+})
+
 test('Match without surrounding text continues the next Torah column on the same sheet after a dotted turn', async () => {
   frame = document.createElement('iframe')
   frame.style.cssText = 'width:1280px;height:900px'
@@ -437,6 +491,19 @@ test('Match without surrounding text continues the next Torah column on the same
     return [...new Set(words.map(word => word.dataset.pageNumber))]
   })
   expect(columns).toEqual([['60'], ['61']])
+  button('Page setup').click()
+  await vi.waitFor(() => expect(button('Landscape')).toBeDefined())
+  button('Landscape').click()
+  await vi.waitFor(() => expect(button('Max fit').disabled).toBe(false))
+  button('Max fit').click()
+  await vi.waitFor(() => expect(required(doc, '.preview-status').textContent).toContain('1 page · Scaling 133%'))
+  expect(required<HTMLInputElement>(doc, '#print-scaling').value).toBe('133')
+  expect(paper.querySelectorAll('.paper-column-turn-half')).toHaveLength(2)
+  expect(required<HTMLButtonElement>(doc, '.dialog-footer .primary').disabled).toBe(false)
+  button('Portrait').click()
+  await vi.waitFor(() => expect(doc.querySelector('.preview-status [role="alert"]')).not.toBeNull())
+  button('Max fit').click()
+  await vi.waitFor(() => expect(required(doc, '.preview-status').textContent).toContain('1 page · Scaling 100%'))
   surrounding.click()
   // Whole columns are kept with surrounding text, so each still gets its own sheet.
   await vi.waitFor(() => expect(paper.querySelectorAll('.paper-sheet')).toHaveLength(2))

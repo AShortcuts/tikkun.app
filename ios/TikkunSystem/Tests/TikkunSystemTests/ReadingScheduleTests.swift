@@ -2,6 +2,15 @@ import XCTest
 @testable import TikkunSystem
 
 final class ReadingScheduleTests: XCTestCase {
+    func testWeekdaysAndMinchaOptIn() throws {
+        let date = try XCTUnwrap(ReadingSchedule.date("2026-12-14"))
+        let readings = try ReadingSchedule.upcoming(from: date, israel: false, allReadings: true)
+        XCTAssertEqual(readings.prefix(4).map(\.day), ["2026-12-14", "2026-12-17", "2026-12-19", "2026-12-19"])
+        XCTAssertEqual(readings[0].references, ["Genesis 44:18-44:30"])
+        XCTAssertEqual(readings[3].name, "Parshat Vayechi")
+        XCTAssertEqual(readings[3].hash, "#/run/2026-12-19:mincha,main")
+    }
+
     func testOfflineCalendarAndFiveReadingSummary() throws {
         let date = try XCTUnwrap(ReadingSchedule.date("2026-09-10"))
         let readings = try ReadingSchedule.upcoming(from: date, israel: false)

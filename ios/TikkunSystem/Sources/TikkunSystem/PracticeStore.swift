@@ -49,13 +49,14 @@ public final class PracticeStore {
         return PracticeStore(defaults: defaults)
     }
     public var israel: Bool { defaults.bool(forKey: "calendar.israel") }
+    public var allReadings: Bool { defaults.bool(forKey: "calendar.allReadings") }
     public func reading() throws -> PracticeReading? {
         guard let data = defaults.data(forKey: "practice.reading") else { return nil }
         let reading = try JSONDecoder().decode(PracticeReading.self, from: data)
         guard reading.isValid else { throw ScheduleError.invalidPractice }
         return reading
     }
-    @discardableResult public func update(israel: Bool?, reading: PracticeReading?) throws -> Bool {
+    @discardableResult public func update(israel: Bool?, reading: PracticeReading?, allReadings: Bool? = nil) throws -> Bool {
         var changed = false
         if let reading {
             guard reading.isValid else { throw ScheduleError.invalidPractice }
@@ -66,6 +67,10 @@ public final class PracticeStore {
         }
         if let israel, israel != self.israel {
             defaults.set(israel, forKey: "calendar.israel")
+            changed = true
+        }
+        if let allReadings, allReadings != self.allReadings {
+            defaults.set(allReadings, forKey: "calendar.allReadings")
             changed = true
         }
         return changed

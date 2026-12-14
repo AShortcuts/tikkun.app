@@ -6,6 +6,7 @@
   import { listTorahBooks } from '../components/torah-reference.ts'
   import { listScrollChapters, listScrollVerses } from '../location.ts'
   import { validateRanges, normalizeRanges, passageTitle, paperSize, type PassageRange, type PrintOptions } from './print-model.ts'
+  import { MAX_READING_FONT_SIZE, MAX_SCALING } from './print-pagination.ts'
   import type { PrintContext } from './print-context.ts'
   import { printReadingHeading } from './print-details.ts'
   import type { UpcomingPrintReading } from './upcoming-print-readings.ts'
@@ -43,6 +44,7 @@
   let verseNumbers = $state(savedPreferences.verseNumbers)
   let orientation = $state<PrintOptions['orientation']>('portrait')
   let scaling = $state(100)
+  let maxFit = $state(0)
   let fontSize = $state(25)
   let pasukSpacing = $state(0)
   let overflow = $state<PrintOptions['overflow']>('shrink')
@@ -101,7 +103,7 @@
   // The masthead names a reading chosen by name; a range typed in by verse is named from what it covers.
   const title = $derived(scope === 'custom' && !customIsSelection ? undefined : printReadingHeading(ranges, activeContext, chosenAliyot))
   // Reading reflows the text at a chosen font size; Match zooms its fitted columns, and 0% hides them.
-  const printFontSize = $derived(Math.min(48, Math.max(12, Math.round(fontSize || 25))))
+  const printFontSize = $derived(Math.min(MAX_READING_FONT_SIZE, Math.max(12, Math.round(fontSize || 25))))
   // Negative values pull pesukim closer than the usual line spacing; 0 is the usual spacing.
   const printPasukSpacing = $derived(Math.min(50, Math.max(-50, Math.round(pasukSpacing || 0))))
   const hiddenByScaling = $derived(layout === 'match' && scaling === 0)
@@ -224,7 +226,7 @@
       failure = 'The print document could not load. Close Print and try again.'
       busy = false
     }, 15000)
-    function receive(event: MessageEvent) {
+    async function receive(event: MessageEvent) {
       if (event.source !== frame?.contentWindow || event.origin !== location.origin) return
       if (event.data?.kind === 'tikkun-print-ready') { window.clearTimeout(readyTimer); frameReady = true; return }
       // The preview frame forwards the shortcut when it has focus.
@@ -232,8 +234,20 @@
       if (event.data?.kind === 'tikkun-print-close') { dialog.close(); return }
       if (event.data?.request !== request) return
       if (event.data.kind === 'tikkun-print-result') {
+        if (!isNativeApp() && frame.contentDocument) {
+          try { await preparePrintFonts(frame.contentDocument) }
+          catch (error) {
+            if (event.data.request !== request) return
+            console.error('Could not load print fonts', error)
+            trackAnalytics('print_error')
+            failure = 'Print fonts could not load. Close Print and try again.'
+            busy = false
+            return
+          }
+          if (event.data.request !== request) return
+        }
+        maxFit = event.data.maxFit
         pageCount = event.data.pageCount; documentHeight = event.data.height; exceedsWidth = event.data.exceedsWidth; busy = false; failure = ''
-        if (!isNativeApp() && frame.contentDocument) void preparePrintFonts(frame.contentDocument).catch(error => console.error('Could not load print fonts', error))
       } else if (event.data.kind === 'tikkun-print-error') { trackAnalytics('print_error'); failure = event.data.message; busy = false; pageCount = 0 }
     }
     // Keys pressed inside the dialog stop at it; this catches the shortcut anywhere else.
@@ -326,8 +340,27 @@
           {#if !pageOpen}<p class="page-summary">{orientation === 'portrait' ? 'Portrait' : 'Landscape'}{#if layout === 'reading'} · {printFontSize}px{#if printPasukSpacing} · {printPasukSpacing}px between pesukim{/if}{:else} · {scaling}% · {overflow === 'shrink' ? 'Shrink to fit' : 'Continue onto next page'}{/if}</p>{/if}
           {#if pageOpen}
             <div class="field"><span>Orientation</span><div class="segmented"><button aria-pressed={orientation === 'portrait'} onclick={() => orientation = 'portrait'}>Portrait</button><button aria-pressed={orientation === 'landscape'} onclick={() => orientation = 'landscape'}>Landscape</button></div></div>
-            {#if layout === 'reading'}<label class="number-row font-size-option"><span>Text size</span><span class="number-field"><input type="number" inputmode="numeric" min="12" max="48" step="1" bind:value={fontSize} onchange={() => fontSize = printFontSize} /><span aria-hidden="true">px</span></span></label>
-            {:else}            <label class="field">Scaling<div class="scaling-control"><div class="scaling-range"><input type="range" min="0" max="200" step="5" bind:value={scaling} aria-label="Scaling" aria-valuetext={`${scaling}%`} /><span class="scaling-stops" aria-hidden="true"><span>0%</span><span>100%</span><span>200%</span></span></div><output>{scaling}%</output></div></label>{/if}
+            {#if layout === 'reading'}
+              <div class="number-row font-size-option">
+                <label for="print-font-size">Text size</label>
+                <button class="max-fit" type="button" disabled={busy || Boolean(failure) || !maxFit || printFontSize === maxFit} onclick={() => fontSize = maxFit} title="Largest size that fits without adding pages">Max fit</button>
+                <span class="number-field"><input id="print-font-size" type="number" inputmode="numeric" min="12" max={MAX_READING_FONT_SIZE} step="1" bind:value={fontSize} onchange={() => fontSize = printFontSize} /><span aria-hidden="true">px</span></span>
+              </div>
+            {:else}
+              <div class="field">
+                <div class="scaling-heading">
+                  <label for="print-scaling">Scaling</label>
+                  <button class="max-fit" type="button" disabled={busy || Boolean(failure) || !maxFit || scaling === maxFit} onclick={() => scaling = maxFit} title="Largest size that fits without adding pages">Max fit</button>
+                </div>
+                <div class="scaling-control">
+                  <div class="scaling-range">
+                    <input id="print-scaling" type="range" min="0" max={MAX_SCALING} step="1" bind:value={scaling} aria-label="Scaling" aria-valuetext={`${scaling}%`} />
+                    <span class="scaling-stops" aria-hidden="true"><span>0%</span><span>100%</span><span>{MAX_SCALING}%</span></span>
+                  </div>
+                  <output for="print-scaling">{scaling}%</output>
+                </div>
+              </div>
+            {/if}
             {#if layout === 'reading'}<label class="number-row pasuk-spacing-option"><span>Space between pesukim</span><span class="number-field"><input type="number" min="-50" max="50" step="1" bind:value={pasukSpacing} onchange={() => pasukSpacing = printPasukSpacing} /><span aria-hidden="true">px</span></span></label>{/if}
             {#if layout === 'match'}<label class="field">Column overflow<PrintSelect><select bind:value={overflow}><option value="shrink">Shrink to fit</option><option value="continue">Continue onto next page</option></select></PrintSelect></label>{/if}
             <label class="toggle-row page-numbers-option"><span>Page numbers</span><input type="checkbox" role="switch" bind:checked={pageNumbers} /></label>

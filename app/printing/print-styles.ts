@@ -26,7 +26,7 @@ export function collectPrintStyles(doc: Document, { scopeToHost = false } = {}) 
   const loadedFamilies = new Set<string>()
   doc.fonts.forEach(font => { if (font.status === 'loaded') loadedFamilies.add(unquote(font.family)) })
   const fontFaces: string[] = []
-  const families = new Set<string>()
+  const fonts = new Set<string>()
   const serialize = (rule: CSSRule): string => {
     if (scopeToHost && rule instanceof view.CSSStyleRule) {
       return rule.cssText.replace(rule.selectorText, scopeRootSelectors(rule.selectorText))
@@ -42,7 +42,8 @@ export function collectPrintStyles(doc: Document, { scopeToHost = false } = {}) 
       if (!(rule instanceof view.CSSFontFaceRule)) return [serialize(rule)]
       const family = unquote(rule.style.getPropertyValue('font-family'))
       if (loadedFamilies.has(family)) {
-        families.add(family)
+        const style = rule.style.getPropertyValue('font-style') || 'normal'
+        fonts.add(`${style} 16px "${family}"`)
         fontFaces.push(absoluteUrls(rule.cssText, base))
       }
       return []
@@ -50,5 +51,5 @@ export function collectPrintStyles(doc: Document, { scopeToHost = false } = {}) 
     const css = absoluteUrls(text, base)
     return sheet.media.mediaText ? `@media ${sheet.media.mediaText} {\n${css}\n}` : css
   })
-  return { fontFaces, families: [...families], rules }
+  return { fontFaces, fonts: [...fonts], rules }
 }

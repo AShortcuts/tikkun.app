@@ -1,4 +1,9 @@
 <script lang="ts">
+  import '../../css/reader-settings.css'
+  import { onMount, untrack } from 'svelte'
+  import { toISODateString } from '../calendar-model/utils.ts'
+  import type { CalendarSelection } from '../components/mobile-calendar.ts'
+  import ReadingFirst from './ReadingFirst.svelte'
   // My Space, Library and Settings behind the preview switch. The reader stays as it is underneath;
   // choosing a reading here closes these screens and opens it there.
   import { isParshaAudioRecording } from '../audio/types.ts'
@@ -35,7 +40,17 @@
   let myReading = $state<MyReading | null>(null)
   let lastReading = $state<LastReading | null>(null)
   let bookmarks = $state<readonly ReaderBookmark[]>([])
-  let library = $state<ReturnType<HomeShellHost['library']>>({ books: [], holidays: [], megillot: [] })
+  let compact = $state(untrack(() => host.viewport.isCompact()))
+  onMount(() => host.viewport.onChange(mode => { compact = mode === 'compact' }))
+  let schedule = $state.raw<ReturnType<HomeShellHost['schedule']>>()
+  let selection = $state<CalendarSelection & { serviceId?: string }>({
+    civil: toISODateString(new Date()), month: false,
+  })
+  const library = $derived({
+    books: schedule?.model.parshaBooks ?? [],
+    holidays: schedule?.model.holidayColumns.flat() ?? [],
+    megillot: schedule?.model.megillot ?? [],
+  })
   let recordedSlugs = $state(new Set<string>())
   let picking = $state(false)
   let allBookmarks = $state(false)
@@ -69,16 +84,25 @@
 
   function refresh() {
     notice = ''
+    const previous = toISODateString(today)
     today = new Date()
+    const civil = toISODateString(today)
+    if (previous !== civil) selection = { civil, month: false }
+    schedule = host.schedule()
     const recordings = host.recordings()
-    readings = upcomingReadings(host.leinings(), recordings, host.narratorId(), today)
+    readings = upcomingReadings(schedule.model.upcoming, recordings, host.narratorId(), today)
     log = attempt('Could not read the practice log', () => loadPracticeLog(host.storage), { entries: [] })
     arrivals = attempt('Could not read recording arrivals', () => loadRecordingArrivals(host.storage), [])
     myReading = attempt('Could not read your reading', () => loadMyReading(host.storage), null)
     lastReading = loadLastReading(host.storage)
     bookmarks = [...host.bookmarks()].sort((a, b) => b.createdAt - a.createdAt)
-    library = host.library()
     recordedSlugs = new Set(recordings.flatMap(recording => isParshaAudioRecording(recording) && recording.status === 'available' ? [recording.parshaSlug] : []))
+  }
+
+  function chooseRegion() {
+    if (!schedule) return
+    host.setIsrael(!schedule.israel)
+    refresh()
   }
 
   export function open(openTab: HomeTab = 'space') {
@@ -183,12 +207,16 @@
 
 {#if shown}
   <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <div class="home" data-target-id="home-shell" onkeydown={event => event.stopPropagation()}>
+  <div class="home" class:reading-first={compact && tab === 'space'} data-target-id="home-shell" onkeydown={event => event.stopPropagation()}>
     <main class="canvas">
       {#if notice}<p class="notice" role="status">{notice}</p>{/if}
       {#if tab === 'space'}
-        <h1>My Space</h1>
-        {#if next}
+        {#if compact && schedule}
+          <ReadingFirst calendar={schedule.model.readByDate} bind:selection israel={schedule.israel} {chooseRegion} {go} />
+        {:else}
+          <h1>My Space</h1>
+        {/if}
+        {#if !compact && next}
           <section class="block">
             <div class="card hero">
               <div class="head">
@@ -251,6 +279,11 @@
                 </div>
               {/if}
             </div>
+          {:else if compact}
+            <button type="button" class="card tap rowcard" onclick={() => { picking = true }}>
+              <span><strong>Choose a reading</strong><small>Plan your practice</small></span>
+              <UiIcon name="arrowRight" />
+            </button>
           {:else}
             <div class="card">
               <p class="empty">Choose the reading you are preparing, and My Space will follow your practice until the day you read.</p>
@@ -344,8 +377,21 @@
           <ul class="card list books">
             {#if RELEASE_LABEL}<li class="plainrow"><span><strong>Version</strong></span><span class="value">{RELEASE_LABEL}</span></li>{/if}
             <li><button type="button" onclick={() => { close(); host.openAbout() }}><span><strong>About Tikkun</strong></span><UiIcon name="chevronLeft" /></button></li>
-            <li><button type="button" onclick={() => { close(); host.turnOffPreview() }}><span><strong>Turn off the My Space preview</strong><small>Returns this device to the current app</small></span></button></li>
           </ul>
+        </section>
+        <section class="block">
+          <h2>Experimental</h2>
+          <label class="card settings-field mod-switch preview">
+            <span class="preview-copy"><strong>My Space</strong><small id="preview-return">Turn off to return to the classic Reader.</small></span>
+            <input type="checkbox" role="switch" aria-checked="true" aria-label="My Space" aria-describedby="preview-return"
+              checked onchange={async event => {
+                const input = event.currentTarget
+                if (!await host.turnOffPreview()) {
+                  input.checked = true
+                  notice = 'Could not turn off My Space. Check your browser storage.'
+                }
+              }} />
+          </label>
         </section>
       {/if}
     </main>
@@ -378,7 +424,7 @@
     position: fixed; inset: 0; z-index: 400; background-color: var(--paper-color); background-image: linear-gradient(var(--light-accent-color), var(--light-accent-color));
     color: var(--text-color); font-family: 'Noto Sans Hebrew UI', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; font-size: 15px; line-height: 1.4;
   }
-  /* On dark themes the accent is the reader's gold, so nothing blue sits near the text. */
+  /* The mobile My Space tab overrides these shared shell colors below. */
   @supports (color: light-dark(#000, #fff)) {
     .home { --home-accent: light-dark(#1d5fbf, #e3b64b); --home-accent-ink: light-dark(#fff, #1c1504); --home-notice: light-dark(#d9363e, #ff6b6b); }
   }
@@ -387,6 +433,23 @@
   .home button:focus-visible { outline: 2px solid var(--home-accent); outline-offset: 2px; border-radius: 8px; }
   .canvas { position: absolute; inset: 0; overflow-y: auto; overscroll-behavior: contain; padding: max(20px, env(safe-area-inset-top)) 16px calc(100px + env(safe-area-inset-bottom)); }
   .canvas > * { max-width: 560px; margin-inline: auto; }
+  .home.reading-first {
+    --home-accent: #0064d1;
+    --home-accent-ink: white;
+    --reading-action: #006de5;
+  }
+  @supports (color: light-dark(#000, #fff)) {
+    .home.reading-first {
+      --home-accent: light-dark(#0064d1, #4da5ff);
+      --reading-action: light-dark(#006de5, #0070e8);
+    }
+  }
+  .reading-first .canvas {
+    bottom: calc(78px + env(safe-area-inset-bottom));
+    padding-bottom: 22px;
+    scroll-padding-bottom: 22px;
+    scrollbar-width: none;
+  }
   h1 { margin: 6px auto 20px; font: 400 32px/1.1 'Lora', Georgia, serif; letter-spacing: -0.01em; color: var(--home-ink); }
   h2 { margin: 0 2px; font: 400 20px/1.2 'Lora', Georgia, serif; color: var(--home-ink); }
   small, .head span, .hint, .empty { color: var(--light-text-color); font-size: 14px; }
@@ -414,7 +477,7 @@
   .strip { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; margin: 0; padding: 0; list-style: none; }
   .home .strip button, .strip span { display: grid; place-items: center; width: 100%; height: 32px; border-radius: 6px; background: var(--light-accent-color); color: var(--light-text-color); font-size: 12px; font-variant-numeric: tabular-nums; }
   .home .strip .mine { background: var(--medium-accent-color); color: var(--text-color); box-shadow: inset 0 0 0 1px var(--heavy-accent-color); }
-  .home .strip .done { background: var(--home-accent); color: var(--home-accent-ink); box-shadow: none; }
+  .home .strip .done { background: var(--reading-action, var(--home-accent)); color: var(--home-accent-ink); box-shadow: none; }
   .home .strip .done:not(.mine) { opacity: 0.55; }
   .marks { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; font-size: 13px; }
   .marks li { display: inline-flex; align-items: center; gap: 2px; padding-left: 10px; border-radius: 8px; background: var(--light-accent-color); }
@@ -454,6 +517,7 @@
 
   .rowcard { grid-template-columns: 1fr auto; align-items: center; }
   .rowcard span { display: grid; gap: 1px; }
+  .reading-first .rowcard { text-align: left }
   .rowcard :global(.ui-icon) { color: var(--home-accent); }
   .list { gap: 0; padding: 0; margin: 0; list-style: none; }
   .list li + li { box-shadow: inset 0 1px 0 var(--light-accent-color); }
@@ -465,7 +529,10 @@
   .books button > :global(.ui-icon:last-child) { transform: scaleX(-1); }
   .home .soon button { cursor: default; }
   .soon .he, .soon strong { color: var(--light-text-color); }
+  .reading-first .rowcard strong { color: var(--home-ink) }
   .plainrow { display: flex; justify-content: space-between; align-items: center; min-height: 56px; padding: 8px 16px; }
+  .preview { --reader-focus-color: var(--home-accent); grid-template-columns: 1fr auto; align-items: center; cursor: pointer; border: 0; }
+  .preview-copy { display: grid; gap: 2px; }
   .value { color: var(--light-text-color); font-variant-numeric: tabular-nums; }
   .rec { display: inline-flex; align-items: center; gap: 4px; color: var(--home-accent); font-size: 12px; }
   .rec :global(.ui-icon) { width: 14px; height: 14px; color: var(--home-accent); }

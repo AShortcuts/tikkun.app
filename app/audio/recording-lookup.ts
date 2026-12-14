@@ -41,6 +41,7 @@ export const roshChodeshReadingIdentity: RangeReadingIdentity = {
 }
 
 export function parshaSlugForRun(run: LeiningRun): string | null {
+  if (run.leining.weekday) return null
   if (run.leining.kind === 'parsha') return run.leining.slug
 
   if (!run.leining.isParsha) return null
@@ -204,6 +205,10 @@ export function rangeReadingForAliyah(
   run: LeiningRun,
   aliyah: LeiningAliyah
 ): RangeReadingIdentity | null {
+  if (run.leining.weekday) {
+    const { b, c, v } = run.aliyot[0].start
+    return { kind: 'range', id: `weekday-${b}-${c}-${v}`, name: readingTitle(run.leining).en }
+  }
   if (run.leining.kind === 'parsha') return null
   const hdate = new HDate(run.leining.date.date)
   const isRoshChodesh = hdate.getDate() === 1 || hdate.getDate() === 30

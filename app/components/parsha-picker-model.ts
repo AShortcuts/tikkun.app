@@ -1,4 +1,5 @@
 import { HDate } from '@hebcal/hdate'
+import { capsuleLabel } from '../calendar-model/aliyah-label.ts'
 import { englishLeiningTitle } from '../calendar-model/english-leining-title.ts'
 import type { LeiningGenerator } from '../calendar-model/generator.ts'
 import { getBookName } from '../calendar-model/hebcal-conversions.ts'
@@ -23,6 +24,7 @@ import {
 } from '../view-model/navigation/parsha-routes.ts'
 import renderLeiningTitle from './render-leining-title.ts'
 import { listTorahBooks } from './torah-reference.ts'
+import { readByDate, weekdayChoices } from './read-by-date.ts'
 
 export const ALIYAH_HOVER_FLYOUT_QUERY =
   '(hover: hover) and (pointer: fine) and (min-width: 716px)'
@@ -76,16 +78,19 @@ type ViewportRect = {
 }
 
 export type ParshaAliyahChoice = {
+  capsule?: string
   label: string
   href: string
 }
 
 export type ParshaAliyahChoiceGroup = {
+  slug?: string
   label: string
   choices: ParshaAliyahChoice[]
 }
 
 export type ParshaPickerEntry = {
+  weekday?: () => ReturnType<typeof weekdayChoices>
   id: string
   label: string
   englishLabel: string
@@ -153,6 +158,8 @@ function displayedSearchMatch({
 }
 
 export type ParshaPickerModel = {
+  upcoming: LeiningInstance[]
+  readByDate: ReturnType<typeof readByDate>
   parshaBooks: ParshaPickerEntry[][]
   holidayColumns: ParshaPickerEntry[][]
   megillot: ParshaPickerEntry[]
@@ -320,11 +327,11 @@ export function buildParshaAliyahChoices(
     )
     .flatMap((run) =>
       run.aliyot
-        .filter((aliyah) => aliyah.index)
-        .map((aliyah) => ({
+        .flatMap((aliyah) => aliyah.index ? [{
+          capsule: capsuleLabel(aliyah.index, run),
           label: aliyahLabels.get(aliyah.index) ?? String(aliyah.index),
           href: generateUrl(run, aliyah.start),
-        }))
+        }] : [])
     )
 }
 
@@ -422,6 +429,7 @@ export function buildParshaPickerModel(
   const leinings = listReadingSearchLeinings(generator, now)
   const readingSearch = createReadingSearch(leinings)
   const choiceSources = collectParshaChoiceSourceLeinings(leinings)
+  const slugs = new Map(choiceSources.map(source => [parshaTitle(source), source.slug]))
   let choiceId = 0
 
   const entryFor = (
@@ -432,9 +440,9 @@ export function buildParshaPickerModel(
     }: { label?: string; includeAliyot?: boolean } = {}
   ): ParshaPickerEntry => {
     const aliyahGroups = includeAliyot
-      ? buildParshaAliyahChoiceGroups(leining, choiceSources).filter(
-          (group) => group.choices.length
-        )
+      ? buildParshaAliyahChoiceGroups(leining, choiceSources)
+          .filter(group => group.choices.length)
+          .map(group => ({ ...group, slug: slugs.get(group.label) }))
       : []
     return {
       id: aliyahGroups.length
@@ -446,6 +454,9 @@ export function buildParshaPickerModel(
           ? 'Vezot Haberacha'
           : englishLeiningTitle(leining).replace(/^Parshat\s+/, '')
         : englishReadingLabel(leining),
+      ...(includeAliyot && leining.kind === 'parsha' && {
+        weekday: () => weekdayChoices(leining.slug),
+      }),
       href: navigationHrefForLeining(leining),
       aliyahGroups,
     }
@@ -478,7 +489,11 @@ export function buildParshaPickerModel(
   // Start from today's own reading, as `#/next` does, so the first entry
   // names the reading its link opens.
   const startOfToday = fromISODateString(toISODateString(today))
-  const comingUp = leinings
+  const upcoming = generator.settings.allReadings
+    ? generator.upcoming(new HDate(today), 42).filter(entry =>
+        entry.runs.some(run => run.scroll === 'torah' || run.scroll === 'esther'))
+    : leinings
+  const comingUp = upcoming
     .filter((leining) => leining.date.date >= startOfToday)
     .slice(0, 3)
     .map((leining, index) => ({
@@ -491,6 +506,8 @@ export function buildParshaPickerModel(
     .reverse()
 
   return {
+    readByDate: readByDate(generator),
+    upcoming,
     searchLeinings: leinings,
     parshaBooks: parshaBooks.filter(Boolean),
     holidayColumns: groupHolidays(leinings).map((group) =>

@@ -3,6 +3,8 @@ import {
   type PersistedJsonStore,
 } from '../persistence/persisted-state.ts'
 
+import { runIdentity } from '../view-model/navigation/reader-hash.ts'
+
 export const PRACTICE_LOG_STORAGE_KEY = 'tikkun.practice-log'
 
 /** An aliyah counts as practiced once its recording has played this long, or this share of its length. */
@@ -54,8 +56,9 @@ export interface PracticeAmount {
 }
 
 /** One name for where an aliyah starts, whichever route or date it was opened from. */
-export function aliyahRef(start: { scroll: string; b: number; c: number; v: number }) {
-  return [start.scroll, start.b, start.c, start.v].join(':')
+export function aliyahRef(start: { scroll: string; b: number; c: number; v: number }, shortRunId?: string) {
+  const ref = [start.scroll, start.b, start.c, start.v].join(':')
+  return shortRunId ? `${shortRunId}:${ref}` : ref
 }
 
 export function localDay(date: Date) {
@@ -97,7 +100,8 @@ export function isPracticeLog(value: unknown): value is PracticeLog {
 }
 
 const sameAliyah = (entry: PracticeTarget, target: PracticeTarget) =>
-  entry.reading === target.reading && entry.aliyah === target.aliyah
+  entry.reading === target.reading && entry.aliyah === target.aliyah &&
+  runIdentity(entry.hash) === runIdentity(target.hash)
 
 /** The same aliyah under any title: by where it starts when that is known. */
 const sameAliyahAnywhere = (entry: PracticeTarget, target: PracticeTarget) =>

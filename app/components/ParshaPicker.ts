@@ -5,12 +5,14 @@ import type { LeiningGenerator } from '../calendar-model/generator.ts'
 import type { NavigationAction } from '../navigation/actions.ts'
 import type { ReaderSearchBarController } from '../search/reader-search-bar.ts'
 import ParshaPickerView from './ParshaPicker.svelte'
+import type { CalendarSelection } from './mobile-calendar.ts'
 import { buildParshaPickerModel } from './parsha-picker-model.ts'
 
 export type ParshaPickerOptions = {
   calendarSettings: CalendarSettings
   animateOnOpen?: boolean
-  onCalendarSettingsChange(settings: CalendarSettings): void
+  initialSelection?: CalendarSelection
+  onCalendarSettingsChange(settings: CalendarSettings, selection?: CalendarSelection): void
   navigate(hash: string): void
   getActions?(): NavigationAction[]
   requestClose?(): void
@@ -56,6 +58,7 @@ export default function createParshaPicker(
         target: node,
         props: {
           calendarSettings: options.calendarSettings,
+          initialSelection: options.initialSelection,
           animateOnOpen: options.animateOnOpen ?? false,
           onCalendarSettingsChange: options.onCalendarSettingsChange,
           navigate: options.navigate,

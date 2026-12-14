@@ -38,6 +38,7 @@ afterEach(async () => {
 })
 
 test('replaces Apply with Cancel and suppresses reload after cancellation', async () => {
+  simulateStandalone()
   const { waitingWorker, serviceWorker } = installWaitingWorker()
   mountUpdate()
   await eventually(() => target?.querySelector('.service-worker-update'))
@@ -88,6 +89,7 @@ test('installs a waiting update behind the opening doors without showing the pro
 })
 
 test('offers the prompt instead of installing behind the doors while the Reader is busy', async () => {
+  simulateStandalone()
   const stopIdleCheck = setReaderIdleCheck(() => false)
   setOpeningCoversPage(true)
   try {
@@ -113,6 +115,7 @@ test('keeps the opening doors closed while a release found at launch downloads, 
 })
 
 test('offers a dismissed update again when the user returns after a break', async () => {
+  simulateStandalone()
   const { waitingWorker } = installWaitingWorker()
   const returnAfterBreak = simulateVisibility()
   try {
@@ -131,19 +134,30 @@ test('offers a dismissed update again when the user returns after a break', asyn
   }
 })
 
-test('checks for a new release when the user returns after a break', async () => {
-  const { registration } = installWaitingWorker({ waiting: false })
+test('a regular tab checks silently with an update waiting, including after a break', async () => {
+  const { registration, waitingWorker } = installWaitingWorker()
   const returnAfterBreak = simulateVisibility()
   try {
     mountUpdate()
     await vi.waitFor(() => expect(registration.update).toHaveBeenCalledOnce())
+    expect(target?.querySelector('.service-worker-update')).toBeNull()
 
     returnAfterBreak()
+    flushSync()
     expect(registration.update).toHaveBeenCalledTimes(2)
+    expect(target?.querySelector('.service-worker-update')).toBeNull()
+    expect(waitingWorker.postMessage).not.toHaveBeenCalled()
   } finally {
     Reflect.deleteProperty(document, 'visibilityState')
   }
 })
+
+function simulateStandalone() {
+  const matchMedia = window.matchMedia.bind(window)
+  vi.spyOn(window, 'matchMedia').mockImplementation(query =>
+    matchMedia(query === '(display-mode: standalone)' ? 'all' : query)
+  )
+}
 
 function simulateVisibility() {
   let visibilityState: DocumentVisibilityState = 'visible'

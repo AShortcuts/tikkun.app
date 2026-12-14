@@ -125,15 +125,7 @@ export class TopBarTracker {
         newInfo.nextLink = link(model.relevantRuns[index + 1])
       } else {
         const currentDate = run.leining.date
-        const allInstances = model.generator
-          .aroundDate(currentDate.date)
-          .filter(
-            // Skip the other day of ראש חודש.
-            // Include the current day for indexOf().
-            (d) => d.id === currentDate.id || !isSameLeiningDate(d, currentDate)
-          )
-          .flatMap((d) => d.leinings)
-          .filter((leining) => leining.runs.some((run) => hasScrollData(run.scroll)))
+        const allInstances = nearbyServices(model, run.leining)
         const instanceIndex = allInstances.findIndex(
           (o) =>
             o.date.id === currentDate.id &&
@@ -199,6 +191,15 @@ export class TopBarTracker {
   }
 }
 
+function nearbyServices(model: ScrollViewModel, current: LeiningInstance) {
+  const all = current.weekday || model.generator.settings.allReadings
+  return model.generator.aroundDate(current.date.date, all)
+    // Keep repeated dates when navigating scheduled services, including Monday and Thursday.
+    .filter(day => all || day.id === current.date.id || !isSameLeiningDate(day, current.date))
+    .flatMap(day => day.leinings)
+    .filter(service => service.runs.some(run => hasScrollData(run.scroll)))
+}
+
 function createInstanceLink(
   target: LeiningInstance | undefined,
   currentRun: LeiningRun
@@ -209,7 +210,8 @@ function createInstanceLink(
   return {
     targetRun,
     label: [
-      target.date.id === currentRun.leining.date?.id ? '' : target.date.title.he,
+      target.date.id === currentRun.leining.date?.id && !target.weekday && !currentRun.leining.weekday
+        ? '' : readingTitle(target).he,
       target.id,
     ]
       .join(' ')

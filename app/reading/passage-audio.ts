@@ -65,8 +65,8 @@ export class PassageAudioResolver {
     })
   }
 
-  private key(range: RecordingRange, narratorId: string) {
-    return `${narratorId}:${keyForRange(range)}`
+  private key(range: RecordingRange, narratorId: string, bounded: boolean) {
+    return `${narratorId}:${keyForRange(range)}:${bounded}`
   }
 
   private candidates(range: RecordingRange, narratorId: string) {
@@ -77,8 +77,8 @@ export class PassageAudioResolver {
         compareRefs(a.range.start, b.range.start) || compareRefs(b.range.end, a.range.end) || a.recording.id.localeCompare(b.recording.id))
   }
 
-  peek(range: RecordingRange, narratorId: string): PassageAudioState {
-    const known = this.states.get(this.key(range, narratorId))
+  peek(range: RecordingRange, narratorId: string, bounded = false): PassageAudioState {
+    const known = this.states.get(this.key(range, narratorId, bounded))
     if (known) return known
     const candidates = this.candidates(range, narratorId)
     return {
@@ -88,11 +88,11 @@ export class PassageAudioResolver {
     }
   }
 
-  resolve(range: RecordingRange, narratorId: string): Promise<PassageAudioResolution> {
-    const key = this.key(range, narratorId)
+  resolve(range: RecordingRange, narratorId: string, bounded = false): Promise<PassageAudioResolution> {
+    const key = this.key(range, narratorId, bounded)
     const existing = this.cache.get(key)
     if (existing) return existing
-    const request = this.build(range, narratorId).then(result => {
+    const request = this.build(range, narratorId, bounded).then(result => {
       this.states.set(key, result)
       return result
     }, error => {
@@ -104,7 +104,7 @@ export class PassageAudioResolver {
     return request
   }
 
-  private async build(range: RecordingRange, narratorId: string): Promise<PassageAudioResolution> {
+  private async build(range: RecordingRange, narratorId: string, bounded: boolean): Promise<PassageAudioResolution> {
     const refs = verses(range)
     const tokenCache = new Map<string, Promise<string[]>>()
     const loadTokens = (range: RecordingRange) => {
@@ -114,7 +114,11 @@ export class PassageAudioResolver {
       return request
     }
     const tokenKeys = await loadTokens(range)
-    const candidates = await Promise.all(this.candidates(range, narratorId).map(async source => ({
+    const sources = this.candidates(range, narratorId)
+    const dedicated = bounded && sources.find(source =>
+      source.recording.reading.kind === 'range' && source.recording.reading.id.startsWith('weekday-') &&
+      sameRange(source.range, range))
+    const candidates = await Promise.all((dedicated ? [dedicated] : sources).map(async source => ({
       ...source,
       tokens: await loadTokens(source.range),
       cues: new Map((await this.options.loadCues(source.recording)).map(cue => [formatTokenKey(cue), cue])),
@@ -201,7 +205,7 @@ export class PassageAudioResolver {
     const absent = refs.filter(ref => !candidates.some(source => compareRefs(source.range.start, ref) <= 0 && compareRefs(source.range.end, ref) >= 0))
     // Every verse is recorded but no cut is timed: play the recording that
     // contains the passage, whole and unhighlighted, with the least lead-in.
-    const container = portions.length || absent.length ? undefined : candidates
+    const container = bounded || portions.length || absent.length ? undefined : candidates
       .filter(source => compareRefs(source.range.start, range.start) <= 0 && compareRefs(source.range.end, range.end) >= 0)
       .sort((a, b) => compareRefs(b.range.start, a.range.start) || compareRefs(a.range.end, b.range.end))[0]
     if (container) {

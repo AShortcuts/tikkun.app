@@ -198,7 +198,7 @@
 </script>
 
 <svelte:head>
-  <!-- eslint-disable-next-line svelte/no-at-html-tags -- Trusted local CSS must paint before the reader bundle loads. -->
+  <!-- biome-ignore lint/nursery/noSvelteAtHtmlTags: Trusted local CSS must paint before the reader bundle loads. -->
   {@html readerThemeStyle}
   <meta id="reader-theme-color" name="theme-color" content={themeColor} />
 </svelte:head>

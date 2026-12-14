@@ -1,6 +1,7 @@
 import { afterEach, expect, test, vi } from 'vitest'
 import { audioRecordings } from '../../generated/audio-manifest.ts'
 import { loadPassageTokens } from '../audio/passage-tokens.ts'
+import { getPassageCuesForRecording } from '../audio/library.ts'
 import { createRecordingRangeResolver } from '../audio/recording-ranges.ts'
 import { LeiningGenerator } from '../calendar-model/generator.ts'
 import { resolveParshaRun } from '../view-model/navigation/parsha-routes.ts'
@@ -12,10 +13,13 @@ import { createRecordingSession } from './recording-session.ts'
 const controllers: AudioController[] = []
 afterEach(() => { controllers.splice(0).forEach(controller => controller.destroy()); vi.restoreAllMocks() })
 
-function harness(choose = async (resolution: PassageAudioResolution): Promise<PassageAudioPortion | null> => resolution.portions[0] ?? null) {
+function harness(choose = async (resolution: PassageAudioResolution): Promise<PassageAudioPortion | null> => resolution.portions[0] ?? null, service?: string) {
   const generator = new LeiningGenerator({ ashkenazi: true, israel: false, includeModernHolidays: false })
-  const run = resolveParshaRun(generator, 'nitzavim-vayelech', new Date('2026-09-07T12:00:00'))!.run
+  const run = service ? generator.parseId(service) :
+    resolveParshaRun(generator, 'nitzavim-vayelech', new Date('2026-09-07T12:00:00'))?.run
+  if (!run) throw new Error('Missing test reading')
   const audio = document.createElement('audio')
+  audio.muted = true
   Object.defineProperty(audio, 'readyState', { value: HTMLMediaElement.HAVE_METADATA })
   Object.defineProperty(audio, 'duration', { value: 20 })
   vi.spyOn(audio, 'load').mockImplementation(() => {})
@@ -27,7 +31,7 @@ function harness(choose = async (resolution: PassageAudioResolution): Promise<Pa
   const choosePortion = vi.fn(choose)
   const session = createRecordingSession({
     audioController: controller, highlightController,
-    passages: new PassageAudioResolver({ recordings: audioRecordings, rangeForRecording: createRecordingRangeResolver(), loadTokens: loadPassageTokens, loadCues: async () => [] }),
+    passages: new PassageAudioResolver({ recordings: audioRecordings, rangeForRecording: createRecordingRangeResolver(), loadTokens: loadPassageTokens, loadCues: service ? getPassageCuesForRecording : async () => [] }),
     choosePassagePortion: choosePortion,
     library: { findRecording: () => null, findAuthoringRecording: () => null, listRecordings: () => audioRecordings, loadCues: async () => [] },
     display: { resolveRun: () => run, collectTokenKeys: target => loadPassageTokens(run.aliyot.find(a => a.index === target.aliyahIndex)!), waitUntilReady: async () => {}, resolveRunForRecording: () => null },
@@ -39,6 +43,22 @@ function harness(choose = async (resolution: PassageAudioResolution): Promise<Pa
 }
 
 const playPath = (id: string) => audioRecordings.find(recording => recording.id === id)!.playSrc
+
+test('weekday playback clips a fully cued source and joins two recordings for Vayelech', async () => {
+  const single = harness(undefined, '2026-11-30:shacharis,main')
+  const clipped = await single.session.load({ runId: single.run.id, aliyahIndex: 2 })
+  expect(clipped?.recording.id).toBe('vayeshev-1')
+  expect(clipped?.segments[0].startTime).toBeGreaterThan(0)
+  expect(clipped?.segments[0].endTime).toBeGreaterThan(clipped?.segments[0].startTime ?? 0)
+  expect(clipped?.passage?.cueComplete).toBe(true)
+  const joined = harness(undefined, '2025-09-22:shacharis,main')
+  const result = await joined.session.load({ runId: joined.run.id, aliyahIndex: 3 })
+  expect(result?.segments.map(s => s.recording.id)).toEqual(['vayelech-3', 'vayelech-4'])
+  expect(result?.passage?.cueComplete).toBe(true)
+  if (!result) throw new Error('Missing joined audio')
+  joined.controller.seek(result.segments[1].logicalStart + 1)
+  expect(new URL(joined.audio.src).pathname).toBe(playPath('vayelech-4'))
+})
 
 test('loads combined aliyah five with finite duration and seeks across source files', async () => {
   const { run, audio, session, controller, choosePortion } = harness()

@@ -1,0 +1,88 @@
+{
+  "$schema": "https://biomejs.dev/schemas/2.6.10/schema.json",
+  "vcs": {
+    "enabled": true,
+    "clientKind": "git",
+    "useIgnoreFile": true
+  },
+  "files": {
+    "includes": [
+      "**",
+      "!!**/node_modules",
+      "!!**/dist",
+      "!!**/dist-native",
+      "!!**/build",
+      "!!**/target",
+      "!!**/.svelte-kit",
+      "!!**/.next",
+      "!!**/output",
+      "!!**/coverage",
+      "!!**/.data",
+      "!!**/.venv",
+      "!!**/ios",
+      "!!**/android",
+      "!!**/.asc",
+      "!**/generated",
+      "!**/*.min.js",
+      "!site/updates"
+    ],
+    "maxSize": 1048576
+  },
+  "html": {
+    "experimentalFullSupportEnabled": true
+  },
+  "plugins": [
+    "./script/lint/catch-fallback.grit",
+    "./script/lint/json-parse-cast.grit",
+    "./script/lint/raw-innerhtml.grit",
+    "./script/lint/no-legacy-reactive.grit"
+  ],
+  "formatter": {
+    "enabled": false
+  },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "preset": "recommended",
+      "suspicious": {
+        "noExplicitAny": "error",
+        "noEmptyBlockStatements": "error",
+        "noTsIgnore": "error",
+        "noUnusedExpressions": "error"
+      },
+      "correctness": {
+        "noUnusedImports": "error",
+        "noUnusedVariables": "error"
+      },
+      "style": {
+        "noNonNullAssertion": "warn"
+      },
+      "complexity": {
+        "noExcessiveCognitiveComplexity": {
+          "level": "warn",
+          "options": {
+            "maxAllowedComplexity": 15
+          }
+        },
+        "noExcessiveLinesPerFunction": {
+          "level": "warn",
+          "options": {
+            "maxLines": 100
+          }
+        }
+      },
+      "nursery": {
+        "noSvelteAtHtmlTags": "error",
+        "noSvelteAtDebugTags": "error",
+        "noSvelteInspect": "error",
+        "noSvelteInternal": "error",
+        "noSvelteAsyncStore": "error",
+        "noSvelteObjectInTextMustaches": "error",
+        "noSvelteUnnecessaryStateWrap": "error",
+        "useSvelteRequireEachKey": "error",
+        "useSvelteEventDispatcherTypes": "error",
+        "useSvelteReactiveClasses": "error"
+      }
+    }
+  }
+}

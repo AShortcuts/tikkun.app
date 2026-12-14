@@ -527,51 +527,51 @@ export const publicAliyotByParsha: Readonly<
   "vayigash": [
     {
       "number": 1,
-      "audioId": null,
-      "cueStatus": "empty",
-      "expectedTokenCount": null,
+      "audioId": "vayigash-1",
+      "cueStatus": "cued",
+      "expectedTokenCount": 143,
       "readerHash": "#/torah/parsha/vayigash/1-44-18"
     },
     {
       "number": 2,
-      "audioId": null,
-      "cueStatus": "empty",
-      "expectedTokenCount": null,
+      "audioId": "vayigash-2",
+      "cueStatus": "cued",
+      "expectedTokenCount": 136,
       "readerHash": "#/torah/parsha/vayigash/1-44-31"
     },
     {
       "number": 3,
-      "audioId": null,
-      "cueStatus": "empty",
-      "expectedTokenCount": null,
+      "audioId": "vayigash-3",
+      "cueStatus": "cued",
+      "expectedTokenCount": 130,
       "readerHash": "#/torah/parsha/vayigash/1-45-8"
     },
     {
       "number": 4,
-      "audioId": null,
-      "cueStatus": "empty",
-      "expectedTokenCount": null,
+      "audioId": "vayigash-4",
+      "cueStatus": "cued",
+      "expectedTokenCount": 111,
       "readerHash": "#/torah/parsha/vayigash/1-45-19"
     },
     {
       "number": 5,
-      "audioId": null,
-      "cueStatus": "empty",
-      "expectedTokenCount": null,
+      "audioId": "vayigash-5",
+      "cueStatus": "cued",
+      "expectedTokenCount": 284,
       "readerHash": "#/torah/parsha/vayigash/1-45-28"
     },
     {
       "number": 6,
-      "audioId": null,
-      "cueStatus": "empty",
-      "expectedTokenCount": null,
+      "audioId": "vayigash-6",
+      "cueStatus": "cued",
+      "expectedTokenCount": 217,
       "readerHash": "#/torah/parsha/vayigash/1-46-28"
     },
     {
       "number": 7,
-      "audioId": null,
-      "cueStatus": "empty",
-      "expectedTokenCount": null,
+      "audioId": "vayigash-7",
+      "cueStatus": "cued",
+      "expectedTokenCount": 252,
       "readerHash": "#/torah/parsha/vayigash/1-47-11"
     }
   ],

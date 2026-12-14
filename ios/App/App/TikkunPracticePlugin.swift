@@ -21,7 +21,8 @@ public class TikkunPracticePlugin: CAPPlugin, CAPBridgedPlugin {
                 }
                 reading = PracticeReading(hash: hash, parshaName: name, aliyahLabel: value["aliyahLabel"] as? String)
             }
-            if try PracticeStore.shared().update(israel: call.getBool("israel"), reading: reading) {
+            if try PracticeStore.shared().update(israel: call.getBool("israel"), reading: reading,
+                                                 allReadings: call.getBool("allReadings")) {
                 DispatchQueue.main.async { PracticeWidgetReload.changed() }
             }
             call.resolve()

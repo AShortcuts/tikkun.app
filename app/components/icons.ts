@@ -6,6 +6,9 @@ export type IconName =
   | 'replay'
   | 'download'
   | 'printer'
+  | 'calendar'
+  | 'globe'
+  | 'info'
   | 'settings2'
   | 'cog'
   | 'bookText'
@@ -57,6 +60,19 @@ const arrowLeftPaths = `
 `
 
 const iconPaths: Record<IconName, string> = {
+  calendar: `
+    <rect x="3" y="5" width="18" height="16" rx="3" />
+    <path d="M7 3v4m10-4v4M3 11h18" />
+  `,
+  globe: `
+    <circle cx="12" cy="12" r="10" />
+    <ellipse cx="12" cy="12" rx="4" ry="10" />
+    <path d="M2 12h20" />
+  `,
+  info: `
+    <circle cx="12" cy="12" r="10" />
+    <path d="M12 16v-4m0-4h.01" />
+  `,
   play: `
     <path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z" fill="currentColor" stroke="none" />
   `,

@@ -1,8 +1,12 @@
 <script lang="ts">
-  import { flushSync, onMount } from 'svelte'
+  import { flushSync, onMount, untrack } from 'svelte'
   import ReaderSearchBar from '../search/ReaderSearchBar.svelte'
   import { createReaderSearch } from '../search/reader-search.ts'
   import UiIcon from './UiIcon.svelte'
+  import MobileReadingCalendar from './MobileReadingCalendar.svelte'
+  import MobileLibraryBooks from './MobileLibraryBooks.svelte'
+  import type { CalendarSelection } from './mobile-calendar.ts'
+  import { toISODateString } from '../calendar-model/utils.ts'
   import { trackAnalytics } from '../analytics/client.ts'
   import type { ParshaPickerComponentProps } from './ParshaPicker.ts'
   import { COMPACT_READER_QUERY } from '../adaptive/reader-viewport.ts'
@@ -26,6 +30,7 @@
   let {
     model,
     calendarSettings,
+    initialSelection,
     animateOnOpen,
     onCalendarSettingsChange,
     navigate,
@@ -64,8 +69,10 @@
   let searchQuery = $state('')
   let compactLibrary = $state(false)
   let mobileView = $state<MobileLibraryView>({ kind: 'root' })
-  let mobileExpandedEntryId = $state<string | null>(null)
-  let mobileGroupIndex = $state(0)
+  let selection = $state<CalendarSelection>(untrack(() => initialSelection) ?? {
+    civil: toISODateString(new Date()),
+    month: false,
+  })
   let lastMobileBookIndex = $state<number | null>(null)
   let mobileLibraryTransitionActive = $state(false)
   let mobileLibraryTransition: ViewTransition | null = null
@@ -81,7 +88,6 @@
   const continueReadingLabel = $derived(
     continueReading?.label.replace(/^Resume\s+/, '')
   )
-  const mobileComingUp = $derived([...model.comingUp].reverse())
 
   const initialChapters = listTorahChapters(firstBook.number)
   const initialChapter = initialChapters[0] ?? 1
@@ -161,8 +167,6 @@
   }
 
   function openMobileView(nextView: MobileLibraryView) {
-    mobileExpandedEntryId = null
-    mobileGroupIndex = 0
     mobileView = nextView
   }
 
@@ -280,21 +284,12 @@
     return 'Calendar'
   }
 
-  function toggleMobileAliyot(entry: ParshaPickerEntry) {
-    if (mobileExpandedEntryId === entry.id) {
-      mobileExpandedEntryId = null
-      return
-    }
-    mobileExpandedEntryId = entry.id
-    mobileGroupIndex = 0
-  }
-
   function chooseCalendarRegion(israel: boolean) {
     if (calendarSettings.israel === israel) {
       mobileBack()
       return
     }
-    onCalendarSettingsChange({ israel })
+    onCalendarSettingsChange({ ...calendarSettings, israel }, { ...selection })
   }
 
   function portal(node: HTMLElement) {
@@ -646,29 +641,21 @@
                 </a>
               </section>
             {/if}
+          {/if}
 
-            <section class="mobile-library-section">
-              <h2>Coming Up</h2>
-              <ol class="mobile-coming-up">
-                {#each mobileComingUp as reading, index (reading.id)}
-                  <li>
-                    <a
-                      href={reading.href}
-                      onclick={(event) => {
-                        trackAnalytics('coming_up_select', { position: (index + 1) as 1 | 2 | 3 })
-                        navigateLink(event, reading.href)
-                      }}
-                    >
-                      <strong dir="rtl">{reading.label}</strong>
-                      <time datetime={reading.date.toISOString()}>
-                        {dateFormat.format(reading.date)}
-                      </time>
-                    </a>
-                  </li>
-                {/each}
-              </ol>
-            </section>
+          <div class="mobile-schedule" hidden={mobileView.kind !== 'root'}>
+            <MobileReadingCalendar
+              calendar={model.readByDate}
+              bind:selection
+              {navigateLink}
+              upcoming={[...model.comingUp].reverse()}
+              {dateFormat}
+              israel={calendarSettings.israel}
+              chooseRegion={() => openMobileView({ kind: 'calendar' })}
+            />
+          </div>
 
+          {#if mobileView.kind === 'root'}
             <section class="mobile-library-section">
               <h2>Torah</h2>
               <div class="mobile-library-destinations">
@@ -730,84 +717,7 @@
               </div>
             </section>
           {:else if mobileView.kind === 'book'}
-            {@const book = torahBooks[mobileView.bookIndex]}
-            {@const entries = model.parshaBooks[mobileView.bookIndex] ?? []}
-            <section class="mobile-library-section mod-detail-list">
-              <div class="mobile-library-section-heading">
-                <h2>Parsha</h2>
-              </div>
-              <ol class="mobile-parsha-list">
-                {#each entries as entry (entry.id)}
-                  <li
-                    class="mobile-parsha-card"
-                    class:is-expanded={mobileExpandedEntryId === entry.id}
-                  >
-                    <div class="mobile-parsha-card-row">
-                      <a
-                        class="mobile-parsha-card-link"
-                        href={entry.href}
-                        data-mobile-parsha={entry.id}
-                        onclick={(event) => navigateLink(event, entry.href)}
-                      >
-                        <span class="mobile-parsha-title">
-                          <span lang="en" dir="ltr" title={entry.englishLabel}>{entry.englishLabel}</span>
-                          <strong lang="he" dir="rtl">{entry.label}</strong>
-                        </span>
-                      </a>
-                      {#if entry.aliyahGroups.length}
-                        <button
-                          class="mobile-parsha-aliyah-toggle"
-                          type="button"
-                          aria-label={`Choose aliyah for ${entry.label}`}
-                          aria-expanded={mobileExpandedEntryId === entry.id}
-                          aria-controls={`${entry.id}-mobile-aliyot`}
-                          onclick={() => toggleMobileAliyot(entry)}
-                        >
-                          <UiIcon name="chevronDown" />
-                        </button>
-                      {/if}
-                    </div>
-                    {#if mobileExpandedEntryId === entry.id}
-                      {@const activeGroup = entry.aliyahGroups[mobileGroupIndex] ?? entry.aliyahGroups[0]}
-                      <div
-                        class="mobile-aliyah-choices"
-                        id={`${entry.id}-mobile-aliyot`}
-                      >
-                        <h3 class="mobile-aliyah-choices-heading">Choose Aliyah</h3>
-                        {#if entry.aliyahGroups.length > 1}
-                          <div
-                            class="mobile-aliyah-groups"
-                            aria-label={`Reading for ${entry.label}`}
-                          >
-                            {#each entry.aliyahGroups as group, groupIndex (group.label)}
-                              <button
-                                class:is-active={mobileGroupIndex === groupIndex}
-                                type="button"
-                                aria-pressed={mobileGroupIndex === groupIndex}
-                                onclick={() => (mobileGroupIndex = groupIndex)}
-                              >{group.label}</button>
-                            {/each}
-                          </div>
-                        {/if}
-                        {#if activeGroup}
-                          <div class="mobile-aliyah-links">
-                            {#each activeGroup.choices as choice (choice.href)}
-                              <a
-                                href={choice.href}
-                                onclick={(event) => handleChoiceClick(event, choice)}
-                              ><span>{choice.label}</span></a>
-                            {/each}
-                          </div>
-                        {/if}
-                      </div>
-                    {/if}
-                  </li>
-                {/each}
-              </ol>
-              {#if !book || !entries.length}
-                <p class="mobile-library-empty">No parshiyot available.</p>
-              {/if}
-            </section>
+            <MobileLibraryBooks entries={model.parshaBooks[mobileView.bookIndex] ?? []} {navigateLink} />
           {:else if mobileView.kind === 'holidays'}
             <section class="mobile-library-section mod-detail-list">
               <h2>Festival Readings</h2>
@@ -965,6 +875,7 @@
             checked={calendarSettings.israel}
             onchange={(event) =>
               onCalendarSettingsChange({
+                ...calendarSettings,
                 israel: event.currentTarget.checked,
               })}
           />

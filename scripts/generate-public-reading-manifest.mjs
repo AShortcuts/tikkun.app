@@ -375,7 +375,7 @@ async function writeFileAtomically(filePath, contents) {
   }
 }
 
-async function main() {
+export async function updatePublicReadingManifest({ logUnchanged = false } = {}) {
   const { contents, aliyahCount } = await generatePublicReadingManifestSource()
   let existing
   try {
@@ -384,7 +384,7 @@ async function main() {
     if (error.code !== 'ENOENT') throw error
   }
   if (existing === contents) {
-    console.log(`Cue coverage unchanged for ${aliyahCount} aliyot`)
+    if (logUnchanged) console.log(`Cue coverage unchanged for ${aliyahCount} aliyot`)
     return
   }
   await writeFileAtomically(targetFile, contents)
@@ -396,5 +396,5 @@ const isDirectExecution = process.argv.some(
 )
 
 if (isDirectExecution || process.env.npm_lifecycle_event === 'reading:manifest') {
-  await main()
+  await updatePublicReadingManifest({ logUnchanged: true })
 }

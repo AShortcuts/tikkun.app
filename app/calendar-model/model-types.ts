@@ -11,7 +11,6 @@ import type { RefWithScroll, ScrollName } from '../ref.ts'
  *  - יום כיפור
  *  - שמחת תורה
  *
- * We currently do not list שבת מנחה as a separate leining in the UI.
  */
 export interface LeiningDate {
   /** The calendar date (including year) being described. */
@@ -50,6 +49,9 @@ export enum LeiningInstanceId {
  */
 export interface LeiningInstance {
   kind: 'service'
+  /** The short division may have a different parsha from the morning service. */
+  weekday?: boolean
+  title?: LeiningDate['title']
   /** The date that this is leined on. */
   date: LeiningDate
 
@@ -69,6 +71,8 @@ export interface LeiningInstance {
 /** A study reading has a stable identity and no calendar occurrence. */
 export interface ParshaReading {
   kind: 'parsha'
+  pointedTitle?: string
+  weekday?: boolean
   slug: string
   title: { en: string; he: string }
   id: LeiningInstanceId.Shacharis
@@ -80,7 +84,7 @@ export interface ParshaReading {
 export type ReadingInstance = LeiningInstance | ParshaReading
 
 export function readingTitle(reading: ReadingInstance) {
-  return reading.kind === 'parsha' ? reading.title : reading.date.title
+  return reading.kind === 'parsha' ? reading.title : reading.title ?? reading.date.title
 }
 
 export function isLeiningInstance(obj: unknown): obj is LeiningInstance {

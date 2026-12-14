@@ -1,4 +1,5 @@
 import '../../css/reader-settings.css'
+import type { PreviewSwitch } from '../home/preview-controller.ts'
 import { flushSync, mount, unmount } from 'svelte'
 import type { AudioNarrator } from '../audio/types.ts'
 import type { MountScope } from '../lifecycle/mount.ts'
@@ -30,6 +31,7 @@ export interface ReaderSettingsOptions {
   downloadLibrary?: DownloadLibrary
   openMedia?(): void
   openPrint?(): void
+  preview?: PreviewSwitch
 }
 
 export interface ReaderSettings {

@@ -21,12 +21,12 @@ export function setMySpacePreview(storage: Storage | null, on: boolean) {
 }
 
 /** Opening the reader with ?preview-my-space=on or =off in the address sets the switch on this device. */
-export function applyMySpacePreviewParameter(storage: Storage | null, search: string) {
-  const value = new URLSearchParams(search).get('preview-my-space')
+export function applyMySpacePreviewParameter(storage: Storage | null, view: Window) {
+  const url = new URL(view.location.href)
+  const value = url.searchParams.get('preview-my-space')
   if (value !== 'on' && value !== 'off') return
-  try {
-    setMySpacePreview(storage, value === 'on')
-  } catch (error) {
-    console.error('Could not save the My Space preview switch', error)
-  }
+  setMySpacePreview(storage, value === 'on')
+  // A preview link sets the initial preference. Reloading must respect later changes in Settings.
+  url.searchParams.delete('preview-my-space')
+  view.history.replaceState(view.history.state, '', url.href)
 }
